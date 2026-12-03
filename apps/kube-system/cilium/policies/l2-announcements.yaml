@@ -8,4 +8,5 @@ metadata:
 spec:
   interfaces:
     - ^eth[0-9]+
+    - ^en[opsx][0-9a-z]+
   loadBalancerIPs: true
