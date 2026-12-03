@@ -9,7 +9,7 @@ spec:
       namespace: istio-ingress
       sectionName: http
   hostnames:
-    - grafana.localhost
+    - grafana.${INGRESS_DOMAIN:=localhost}
   rules:
     - backendRefs:
         - name: kube-prometheus-stack-grafana
@@ -26,7 +26,7 @@ spec:
       namespace: istio-ingress
       sectionName: http
   hostnames:
-    - prometheus.localhost
+    - prometheus.${INGRESS_DOMAIN:=localhost}
   rules:
     - backendRefs:
         - name: kube-prometheus-stack-prometheus
@@ -43,7 +43,7 @@ spec:
       namespace: istio-ingress
       sectionName: http
   hostnames:
-    - alertmanager.localhost
+    - alertmanager.${INGRESS_DOMAIN:=localhost}
   rules:
     - backendRefs:
         - name: kube-prometheus-stack-alertmanager

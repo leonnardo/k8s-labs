@@ -11,10 +11,14 @@ spec:
   retryInterval: 1m
   timeout: 5m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/istio-ingress/ingress/app
   prune: true
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-vars
   # Flux sees a Gateway as ready as soon as it is applied. What has to be up
   # is the Envoy that Istio deploys for it.
   healthChecks:

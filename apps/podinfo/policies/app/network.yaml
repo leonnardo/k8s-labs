@@ -46,7 +46,7 @@ spec:
     - to:
         - podSelector: {}
         - ipBlock:
-            cidr: 172.30.0.128/25
+            cidr: ${PEER_LB_CIDR:=172.30.0.128/25}
       ports:
         - port: 15008
     - to:

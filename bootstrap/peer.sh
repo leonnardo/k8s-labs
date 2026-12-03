@@ -1,23 +1,46 @@
 #!/usr/bin/env bash
-# Wire N-way Istio remote secrets between all given peer clusters using pure
-# kubectl (no istioctl required). Each cluster's istiod uses these secrets to
-# discover Services and endpoints in every other peer cluster over the shared
-# Docker network.
+# Wire N-way Istio remote secrets between peer clusters using pure kubectl (no
+# istioctl required). Reads either a JSON cluster array from stdin (matching
+# Terraform's `output "clusters"`) or legacy kind cluster names as arguments.
 set -euo pipefail
 
-if [[ $# -lt 2 ]]; then
-  echo "usage: peer.sh <cluster1> <cluster2> [cluster3 ...]" >&2
-  exit 1
+if [[ $# -eq 0 ]]; then
+  CLUSTERS_JSON="$(cat)"
+elif [[ "$1" == "--json" && $# -eq 2 ]]; then
+  CLUSTERS_JSON="$(cat "$2")"
+else
+  # Backward-compatible kind invocation: peer.sh mgmt-01 mgmt-02 ...
+  CLUSTERS_JSON="$(printf '%s\n' "$@" | jq -R . | jq -s 'map({
+    name: .,
+    context: ("kind-" + .),
+    kubeconfig: "",
+    api_server: ("https://" + . + "-control-plane:6443")
+  })')"
 fi
 
-CLUSTERS=("$@")
+COUNT="$(jq 'length' <<<"${CLUSTERS_JSON}")"
+if [[ "${COUNT}" -lt 2 ]]; then
+  echo "Skipping Istio peering (need at least 2 clusters, got ${COUNT})."
+  exit 0
+fi
+
+kctl() {
+  local ctx="$1" kc="$2"
+  shift 2
+  local args=()
+  [[ -n "${kc}" ]] && args+=(--kubeconfig "${kc}")
+  [[ -n "${ctx}" ]] && args+=(--context "${ctx}")
+  kubectl "${args[@]}" "$@"
+}
 
 # Ensure every cluster has a token Secret for istio-reader-service-account.
-for src in "${CLUSTERS[@]}"; do
-  ctx="kind-${src}"
-  kubectl --context "${ctx}" -n istio-system wait sa/istio-reader-service-account --for=create --timeout=2m >/dev/null 2>&1 || true
+for i in $(seq 0 $((COUNT - 1))); do
+  ctx="$(jq -r ".[$i].context // \"\"" <<<"${CLUSTERS_JSON}")"
+  kc="$(jq -r ".[$i].kubeconfig // \"\"" <<<"${CLUSTERS_JSON}")"
 
-  cat <<'EOF' | kubectl --context "${ctx}" apply -f -
+  kctl "${ctx}" "${kc}" -n istio-system wait sa/istio-reader-service-account --for=create --timeout=2m >/dev/null 2>&1 || true
+
+  cat <<'EOF' | kctl "${ctx}" "${kc}" apply -f -
 apiVersion: v1
 kind: Secret
 metadata:
@@ -28,22 +51,22 @@ metadata:
 type: kubernetes.io/service-account-token
 EOF
 
-  # Wait until Kubernetes populates the token and CA cert.
   for _ in $(seq 1 30); do
-    token=$(kubectl --context "${ctx}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.token}' 2>/dev/null || true)
+    token="$(kctl "${ctx}" "${kc}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.token}' 2>/dev/null || true)"
     [[ -n "${token}" ]] && break
     sleep 1
   done
 done
 
 # Exchange remote kubeconfig secrets between every pair of distinct clusters.
-for src in "${CLUSTERS[@]}"; do
-  src_ctx="kind-${src}"
-  ca_data=$(kubectl --context "${src_ctx}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.ca\.crt}')
-  token=$(kubectl --context "${src_ctx}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.token}' | base64 --decode)
-  # Inside the shared Docker network, the kind control-plane container is
-  # reachable by its container name on port 6443.
-  server="https://${src}-control-plane:6443"
+for i in $(seq 0 $((COUNT - 1))); do
+  src="$(jq -r ".[$i].name" <<<"${CLUSTERS_JSON}")"
+  src_ctx="$(jq -r ".[$i].context // \"\"" <<<"${CLUSTERS_JSON}")"
+  src_kc="$(jq -r ".[$i].kubeconfig // \"\"" <<<"${CLUSTERS_JSON}")"
+  server="$(jq -r ".[$i].api_server" <<<"${CLUSTERS_JSON}")"
+
+  ca_data="$(kctl "${src_ctx}" "${src_kc}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.ca\.crt}')"
+  token="$(kctl "${src_ctx}" "${src_kc}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.token}' | base64 --decode)"
 
   kubeconfig=$(cat <<EOF
 apiVersion: v1
@@ -66,19 +89,22 @@ users:
 EOF
 )
 
-  for dst in "${CLUSTERS[@]}"; do
-    [[ "${src}" == "${dst}" ]] && continue
-    dst_ctx="kind-${dst}"
+  for j in $(seq 0 $((COUNT - 1))); do
+    [[ "${i}" == "${j}" ]] && continue
+    dst="$(jq -r ".[$j].name" <<<"${CLUSTERS_JSON}")"
+    dst_ctx="$(jq -r ".[$j].context // \"\"" <<<"${CLUSTERS_JSON}")"
+    dst_kc="$(jq -r ".[$j].kubeconfig // \"\"" <<<"${CLUSTERS_JSON}")"
+
     echo "Peering ${dst} -> ${src} (${server})"
-    kubectl --context "${dst_ctx}" -n istio-system create secret generic "istio-remote-secret-${src}" \
+    kctl "${dst_ctx}" "${dst_kc}" -n istio-system create secret generic "istio-remote-secret-${src}" \
       --from-literal="${src}=${kubeconfig}" \
       --dry-run=client -o yaml \
-      | kubectl --context "${dst_ctx}" label --local -f - \
+      | kctl "${dst_ctx}" "${dst_kc}" label --local -f - \
           istio/multiCluster=true \
           -o yaml \
-      | kubectl --context "${dst_ctx}" annotate --local -f - \
+      | kctl "${dst_ctx}" "${dst_kc}" annotate --local -f - \
           networking.istio.io/cluster="${src}" \
           -o yaml \
-      | kubectl --context "${dst_ctx}" apply -f -
+      | kctl "${dst_ctx}" "${dst_kc}" apply -f -
   done
 done

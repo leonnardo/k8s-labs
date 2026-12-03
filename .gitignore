@@ -1,0 +1,9 @@
+# Terraform / OpenTofu local state and caches
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/.terraform.lock.hcl
+**/*.tfvars
+!**/*.tfvars.example
+**/kubeconfig-*.yaml
+infra/kind/*-config

@@ -13,8 +13,12 @@ spec:
   retryInterval: 1m
   timeout: 10m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/observability/loki/app
   prune: true
   wait: true
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-vars

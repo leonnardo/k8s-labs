@@ -10,7 +10,7 @@ spec:
   retryInterval: 1m
   timeout: 5m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/kube-system/cilium/app
   prune: true
@@ -31,11 +31,15 @@ spec:
   retryInterval: 1m
   timeout: 5m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/kube-system/cilium/monitoring
   prune: true
   wait: true
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-vars
 ---
 # Cluster-wide Cilium policies: network policy and how LoadBalancer addresses
 # are announced. A separate Kustomization because Cilium creates its CRDs when
@@ -52,7 +56,7 @@ spec:
   retryInterval: 1m
   timeout: 5m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/kube-system/cilium/policies
   prune: true

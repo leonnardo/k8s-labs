@@ -13,7 +13,7 @@ spec:
   retryInterval: 1m
   timeout: 10m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/vclusters/team-a/app
   prune: true
@@ -34,7 +34,7 @@ spec:
   retryInterval: 1m
   timeout: 5m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
     namespace: flux-system
   path: ./apps/vclusters/team-a/workloads

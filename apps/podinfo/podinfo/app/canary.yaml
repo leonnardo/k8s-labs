@@ -25,7 +25,7 @@ spec:
       labels:
         istio.io/global: "true"
     hosts:
-      - podinfo.localhost
+      - podinfo.${INGRESS_DOMAIN:=localhost}
     gatewayRefs:
       - name: ingress
         namespace: istio-ingress
@@ -66,4 +66,4 @@ spec:
         url: http://loadtester.flagger-system/
         timeout: 5s
         metadata:
-          cmd: hey -z 1m -q 10 -c 2 -host podinfo.localhost http://ingress-istio.istio-ingress/
+          cmd: hey -z 1m -q 10 -c 2 -host podinfo.${INGRESS_DOMAIN:=localhost} http://ingress-istio.istio-ingress/

@@ -15,7 +15,7 @@ spec:
   retryInterval: 1m
   timeout: 5m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/flagger-system/flagger/app
   prune: true
@@ -39,7 +39,7 @@ spec:
   retryInterval: 1m
   timeout: 5m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/flagger-system/flagger/metrics
   prune: true

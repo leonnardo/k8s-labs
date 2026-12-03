@@ -1,0 +1,30 @@
+# Talos-specific Cilium overrides (applied by bootstrap/bootstrap.sh and
+# adopted by Flux via the optional `cilium-provider-values` ConfigMap).
+#
+# Talos does not run kubeadm (so there is no kube-public/cluster-info ConfigMap
+# for `k8sServiceHost: auto`). Instead, Talos exposes KubePrism locally on
+# localhost:7445, mounts cgroupv2 read-only, and requires explicit capabilities.
+k8sServiceHost: localhost
+k8sServicePort: 7445
+cgroup:
+  autoMount:
+    enabled: false
+  hostRoot: /sys/fs/cgroup
+securityContext:
+  capabilities:
+    ciliumAgent:
+      - CHOWN
+      - KILL
+      - NET_ADMIN
+      - NET_RAW
+      - IPC_LOCK
+      - SYS_ADMIN
+      - SYS_RESOURCE
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    cleanCiliumState:
+      - NET_ADMIN
+      - SYS_ADMIN
+      - SYS_RESOURCE

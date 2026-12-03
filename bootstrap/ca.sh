@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Generate a shared offline Root CA once and mint an intermediate `cacerts`
-# Secret in istio-system for a given cluster context. Must run before istiod
-# starts so every peer cluster shares the same trust domain.
+# Secret in istio-system for a given cluster. Must run before istiod starts so
+# every peer cluster shares the same trust domain.
 set -euo pipefail
 
-CLUSTER="${1:?usage: ca.sh <cluster-name>}"
-CONTEXT="kind-${CLUSTER}"
+CLUSTER="${1:?usage: ca.sh <cluster-name> [context] [kubeconfig]}"
+CONTEXT="${2:-kind-${CLUSTER}}"
+KUBECONFIG_PATH="${3:-}"
 CA_DIR="${CA_DIR:-${HOME}/.local/share/k8s-labs-ca}"
 CLUSTER_DIR="${CA_DIR}/${CLUSTER}"
+
+KUBECTL=(kubectl)
+[[ -n "${KUBECONFIG_PATH}" ]] && KUBECTL+=(--kubeconfig "${KUBECONFIG_PATH}")
+[[ -n "${CONTEXT}" ]] && KUBECTL+=(--context "${CONTEXT}")
 
 mkdir -p "${CA_DIR}" "${CLUSTER_DIR}"
 
@@ -46,13 +51,13 @@ EOF
   cat "${CLUSTER_DIR}/ca-cert.pem" "${CA_DIR}/root-cert.pem" > "${CLUSTER_DIR}/cert-chain.pem"
 fi
 
-kubectl --context "${CONTEXT}" create namespace istio-system --dry-run=client -o yaml \
-  | kubectl --context "${CONTEXT}" apply -f -
+"${KUBECTL[@]}" create namespace istio-system --dry-run=client -o yaml \
+  | "${KUBECTL[@]}" apply -f -
 
-kubectl --context "${CONTEXT}" -n istio-system create secret generic cacerts \
+"${KUBECTL[@]}" -n istio-system create secret generic cacerts \
   --from-file=ca-cert.pem="${CLUSTER_DIR}/ca-cert.pem" \
   --from-file=ca-key.pem="${CLUSTER_DIR}/ca-key.pem" \
   --from-file=root-cert.pem="${CA_DIR}/root-cert.pem" \
   --from-file=cert-chain.pem="${CLUSTER_DIR}/cert-chain.pem" \
   --dry-run=client -o yaml \
-  | kubectl --context "${CONTEXT}" apply -f -
+  | "${KUBECTL[@]}" apply -f -

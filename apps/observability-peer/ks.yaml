@@ -13,7 +13,7 @@ spec:
   retryInterval: 1m
   timeout: 10m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/observability/opentelemetry-operator/app
   prune: true
@@ -31,7 +31,7 @@ spec:
   retryInterval: 1m
   timeout: 10m
   sourceRef:
-    kind: OCIRepository
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/observability/opentelemetry-operator/peer-collector
   prune: true
