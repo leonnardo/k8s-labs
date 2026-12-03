@@ -135,6 +135,8 @@ spec:
                   fieldPath: metadata.namespace
             - name: CONFIG_MOUNT_PATH
               value: /etc/config/
+            - name: DEFAULT_VOLUME_TYPE
+              value: local
       volumes:
         - name: config-volume
           configMap:
