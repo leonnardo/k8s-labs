@@ -10,7 +10,7 @@ locals {
     for idx, name in var.clusters : name => {
       index      = idx
       name       = name
-      profile    = idx == 0 ? "k8s-labs" : "peer"
+      profile    = idx == 0 ? "primary" : "peer"
       http_port  = var.base_http_port + idx
       lb_pool    = idx == 0 ? var.primary_lb_pool : cidrsubnet(var.peer_lb_cidr, 4, idx - 1)
       data_dir   = "${local.data_base_dir}/${name}"

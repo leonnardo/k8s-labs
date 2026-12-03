@@ -1,5 +1,5 @@
 variable "clusters" {
-  description = "Ordered list of kind cluster names. The first cluster uses the primary (k8s-labs) profile; remaining clusters use the peer profile."
+  description = "Ordered list of kind cluster names. The first cluster uses the primary profile; remaining clusters use the peer profile."
   type        = list(string)
   default     = ["mgmt-01"]
 }

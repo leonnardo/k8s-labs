@@ -30,7 +30,7 @@ for i in $(seq 0 $((COUNT - 1))); do
   c="$(jq -c ".[$i]" <<<"${CLUSTERS_JSON}")"
 
   name="$(jq -r '.name' <<<"${c}")"
-  profile="$(jq -r '.profile // "k8s-labs"' <<<"${c}")"
+  profile="$(jq -r '.profile // "primary"' <<<"${c}")"
   network_name="$(jq -r '.network_name // .name' <<<"${c}")"
   context="$(jq -r '.context // ""' <<<"${c}")"
   kubeconfig="$(jq -r '.kubeconfig // ""' <<<"${c}")"
@@ -72,7 +72,7 @@ for i in $(seq 0 $((COUNT - 1))); do
   if ! "${HELM[@]}" -n kube-system status cilium >/dev/null 2>&1; then
     "${HELM[@]}" install cilium oci://quay.io/cilium/charts/cilium \
       --version "${CILIUM_VERSION}" --namespace kube-system \
-      "${cilium_helm_args[@]}" --wait
+      "${cilium_helm_args[@]}" --disable-openapi-validation --wait
   fi
   "${KUBECTL[@]}" wait node --all --for=condition=Ready --timeout=3m
   "${KUBECTL[@]}" wait crd/ciliumloadbalancerippools.cilium.io \

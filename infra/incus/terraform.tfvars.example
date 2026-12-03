@@ -1,0 +1,33 @@
+# Example configuration for provisioning 2 single-node peered Talos clusters
+# (`beach-mgmt-01` primary + `beach-mgmt-02` peer) on Incus (`incusbr0` 10.20.0.1/24).
+#
+# First import the Talos metal-amd64.iso once into Incus:
+#   curl -fsSL -o /tmp/talos.iso \
+#     https://github.com/siderolabs/talos/releases/download/v1.14.7/metal-amd64.iso
+#   incus storage volume import default /tmp/talos.iso talos-v1-14-7 --type=iso
+
+incus_network      = "incusbr0"
+incus_storage_pool = "default"
+talos_version      = "v1.14.7"
+talos_iso_volume   = "talos-v1-14-7"
+
+vm_cpu    = 2
+vm_memory = "8GiB"
+vm_disk   = "30GiB"
+
+clusters = {
+  beach-mgmt-01 = {
+    profile = "primary"
+    lb_pool = "10.20.0.240/29"
+    control_planes = {
+      beach-mgmt-01 = { ip = "10.20.0.201" }
+    }
+  }
+  beach-mgmt-02 = {
+    profile = "peer"
+    lb_pool = "10.20.0.192/29"
+    control_planes = {
+      beach-mgmt-02 = { ip = "10.20.0.202" }
+    }
+  }
+}

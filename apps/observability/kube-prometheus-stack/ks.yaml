@@ -10,6 +10,8 @@ spec:
     - name: cert-manager
     # The HTTPRoutes attach to the ingress Gateway.
     - name: ingress
+    # Dynamic local StorageClass for VM/Talos clusters.
+    - name: local-path-provisioner
   interval: 1h
   retryInterval: 1m
   timeout: 15m
