@@ -27,6 +27,11 @@ spec:
     name: istiod
   values:
     profile: ambient
+    global:
+      meshID: mesh1
+      multiCluster:
+        clusterName: ${CLUSTER_NAME}
+      network: ${NETWORK_NAME}
     # Envoy proxies (the Gateways; ztunnel does not trace) send a span for
     # every request to the collector.
     meshConfig:
@@ -45,3 +50,7 @@ spec:
           - otel
     pilot:
       traceSampling: 100
+      env:
+        AMBIENT_ENABLE_MULTI_NETWORK: "true"
+        AMBIENT_ENABLE_MULTI_NETWORK_INGRESS: "true"
+        AMBIENT_ENABLE_MULTI_NETWORK_WAYPOINT: "true"

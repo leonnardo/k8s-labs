@@ -6,15 +6,14 @@ apiVersion: kind.x-k8s.io/v1alpha4
 networking:
   disableDefaultCNI: true
   kubeProxyMode: none
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"
 nodes:
   - role: control-plane
     extraPortMappings:
-      # In-cluster registry (bootstrap/registry.yaml), where `make sync` pushes.
-      # The Makefile replaces REGISTRY_PORT and HTTP_PORT.
-      - containerPort: 30500
-        hostPort: REGISTRY_PORT
-        listenAddress: 127.0.0.1
-      # Ingress Gateway (apps/istio-ingress/ingress/app/gateway.yaml): http://<name>.localhost:8080
+      # Ingress Gateway (apps/istio-ingress/ingress/app/gateway.yaml): http://<name>.localhost:HTTP_PORT
       - containerPort: 30080
         hostPort: HTTP_PORT
         listenAddress: 127.0.0.1
@@ -23,6 +22,10 @@ nodes:
       # directory on the host; PersistentVolumes point below the container path.
       - hostPath: DATA_DIR
         containerPath: /var/lib/k8s-labs
+      # Registry mirror configs pointing containerd at the shared Zot cache.
+      - hostPath: CERTS_DIR
+        containerPath: /etc/containerd/certs.d
+        readOnly: true
 # kubeadm binds the metrics endpoints of these components to localhost, where
 # Prometheus cannot reach them.
 kubeadmConfigPatches:

@@ -1,0 +1,14 @@
+# Allow the management cluster's Flux kustomize-controller (which runs outside
+# the Ambient mesh) to talk to the vCluster API server over its own TLS, while
+# keeping all child workload pods synced into this namespace under STRICT mTLS.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: vcluster-control-plane
+  namespace: vcluster-team-a
+spec:
+  selector:
+    matchLabels:
+      app: vcluster
+  mtls:
+    mode: PERMISSIVE

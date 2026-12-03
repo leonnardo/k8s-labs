@@ -1,0 +1,46 @@
+# Declarative child workload cluster (vCluster) spun up by this management
+# cluster via Flux.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: vcluster-team-a
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cilium
+    - name: istio
+  interval: 1h
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
+  path: ./apps/vclusters/team-a/app
+  prune: true
+  wait: true
+---
+# Reconciles workloads directly INTO the child vCluster using the vc-team-a
+# kubeconfig Secret that vCluster generates in vcluster-team-a.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: vcluster-team-a-apps
+  namespace: vcluster-team-a
+spec:
+  dependsOn:
+    - name: vcluster-team-a
+      namespace: flux-system
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
+    namespace: flux-system
+  path: ./apps/vclusters/team-a/workloads
+  prune: true
+  wait: true
+  kubeConfig:
+    secretRef:
+      name: vc-team-a
+      key: config

@@ -7,6 +7,7 @@ spec:
   parentRefs:
     - name: ingress
       namespace: istio-ingress
+      sectionName: http
   hostnames:
     - grafana.localhost
   rules:
@@ -23,6 +24,7 @@ spec:
   parentRefs:
     - name: ingress
       namespace: istio-ingress
+      sectionName: http
   hostnames:
     - prometheus.localhost
   rules:
@@ -39,9 +41,57 @@ spec:
   parentRefs:
     - name: ingress
       namespace: istio-ingress
+      sectionName: http
   hostnames:
     - alertmanager.localhost
   rules:
     - backendRefs:
         - name: kube-prometheus-stack-alertmanager
           port: 9093
+---
+# Cross-cluster telemetry ingest routes (reachable from peer clusters via the
+# primary cluster's Cilium LoadBalancer IP).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: prometheus-ingest
+  namespace: observability
+spec:
+  parentRefs:
+    - name: ingress
+      namespace: istio-ingress
+      sectionName: prometheus-ingest
+  rules:
+    - backendRefs:
+        - name: kube-prometheus-stack-prometheus
+          port: 9090
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: loki-ingest
+  namespace: observability
+spec:
+  parentRefs:
+    - name: ingress
+      namespace: istio-ingress
+      sectionName: loki-ingest
+  rules:
+    - backendRefs:
+        - name: loki
+          port: 3100
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: tempo-ingest
+  namespace: observability
+spec:
+  parentRefs:
+    - name: ingress
+      namespace: istio-ingress
+      sectionName: tempo-ingest
+  rules:
+    - backendRefs:
+        - name: tempo
+          port: 4318

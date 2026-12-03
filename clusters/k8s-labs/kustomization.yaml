@@ -1,6 +1,7 @@
-# What this cluster runs: one entry per namespace under apps/. Flux applies
-# this directory, which creates the namespaces and one Flux Kustomization per
-# app; those then apply each app in the order set by their dependsOn.
+# What the primary cluster runs: one entry per namespace under apps/. Flux
+# applies this directory, which creates the namespaces and one Flux
+# Kustomization per app; those then apply each app in the order set by their
+# dependsOn.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -11,3 +12,4 @@ resources:
   - ../../apps/kube-system
   - ../../apps/observability
   - ../../apps/podinfo
+  - ../../apps/vclusters

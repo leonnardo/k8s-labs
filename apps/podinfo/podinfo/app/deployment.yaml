@@ -27,7 +27,7 @@ spec:
               containerPort: 9898
           env:
             - name: PODINFO_UI_MESSAGE
-              value: hello from k8s-labs
+              value: hello from ${CLUSTER_NAME}
             # Send a span per request, continuing the trace that the
             # Gateway started.
             - name: PODINFO_OTEL_SERVICE_NAME

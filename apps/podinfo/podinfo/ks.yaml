@@ -20,6 +20,10 @@ spec:
   path: ./apps/podinfo/podinfo/app
   prune: true
   wait: true
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-vars
   # Ready once Flagger has set up the primary and the route, or has finished
   # a release. A release in progress keeps it waiting.
   healthCheckExprs:

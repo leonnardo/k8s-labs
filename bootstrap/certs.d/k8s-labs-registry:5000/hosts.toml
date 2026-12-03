@@ -1,0 +1,4 @@
+server = "http://k8s-labs-registry:5000"
+
+[host."http://k8s-labs-registry:5000"]
+  capabilities = ["pull", "resolve"]

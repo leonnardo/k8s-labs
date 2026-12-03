@@ -39,3 +39,7 @@ spec:
   path: ./apps/observability/opentelemetry-operator/collector
   prune: true
   wait: true
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-vars

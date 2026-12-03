@@ -1,0 +1,23 @@
+# Ambient East-West Gateway for cross-network Double HBONE traffic.
+# Gets a LoadBalancer IP from Cilium so peer clusters can tunnel mTLS
+# traffic across the shared Docker network without flat pod routing.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: istio-eastwest
+  namespace: istio-system
+  labels:
+    topology.istio.io/network: ${NETWORK_NAME}
+spec:
+  gatewayClassName: istio-east-west
+  listeners:
+    - name: cross-network
+      port: 15008
+      protocol: HBONE
+      tls:
+        mode: Terminate
+        options:
+          gateway.istio.io/tls-terminate-mode: ISTIO_MUTUAL
+      allowedRoutes:
+        namespaces:
+          from: All

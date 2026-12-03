@@ -28,18 +28,25 @@ spec:
     - Ingress
     - Egress
   ingress:
-    # The tunnel, from this namespace and from the ingress Gateway.
+    # The tunnel, from this namespace, from the ingress Gateway, and from the
+    # East-West HBONE Gateway (for cross-cluster mesh traffic).
     - from:
         - podSelector: {}
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: istio-ingress
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
       ports:
         - port: 15008
   egress:
-    # The tunnel, inside this namespace.
+    # The tunnel, inside this namespace and to peer clusters' East-West
+    # Gateways on Cilium LoadBalancer IPs.
     - to:
         - podSelector: {}
+        - ipBlock:
+            cidr: 172.30.0.128/25
       ports:
         - port: 15008
     - to:

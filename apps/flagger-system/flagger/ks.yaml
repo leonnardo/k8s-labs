@@ -20,6 +20,10 @@ spec:
   path: ./apps/flagger-system/flagger/app
   prune: true
   wait: true
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-vars
 ---
 # Queries that a Canary analysis can refer to. A separate Kustomization
 # because the MetricTemplate CRD comes with the Flagger release.

@@ -1,0 +1,37 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: loft
+  namespace: vcluster-team-a
+spec:
+  interval: 1h
+  url: https://charts.loft.sh
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: team-a
+  namespace: vcluster-team-a
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: vcluster
+      version: 0.38.0
+      sourceRef:
+        kind: HelmRepository
+        name: loft
+  values:
+    # Point the exported vc-team-a kubeconfig at the in-cluster Service so
+    # Flux's kustomize-controller can reconcile directly into the child cluster.
+    exportKubeConfig:
+      server: https://team-a.vcluster-team-a:443
+    controlPlane:
+      statefulSet:
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+        persistence:
+          volumeClaim:
+            enabled: false

@@ -25,3 +25,7 @@ spec:
   chartRef:
     kind: OCIRepository
     name: ztunnel
+  values:
+    multiCluster:
+      clusterName: ${CLUSTER_NAME}
+    network: ${NETWORK_NAME}

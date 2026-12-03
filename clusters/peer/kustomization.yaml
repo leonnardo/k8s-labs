@@ -1,0 +1,54 @@
+# What each additional peer management cluster runs. Identical control-plane
+# stack (Cilium, Flux, Istio Ambient + East-West Gateway, Flagger, global
+# podinfo, declarative child vCluster), but swaps out the heavy local
+# Prometheus/Loki/Tempo/Grafana stack for a lightweight OTel agent that ships
+# metrics, logs and traces to the primary cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../apps/cert-manager
+  - ../../apps/flagger-system
+  - ../../apps/istio-ingress
+  - ../../apps/istio-system
+  - ../../apps/kube-system
+  - ../../apps/observability-peer
+  - ../../apps/podinfo
+  - ../../apps/vclusters
+patches:
+  # Peer clusters ship metrics via the OTel collector instead of running
+  # kube-prometheus-stack, so drop Monitor-CRD Kustomizations and the
+  # Prometheus dependency on Flagger.
+  - target:
+      group: kustomize.toolkit.fluxcd.io
+      version: v1
+      kind: Kustomization
+      name: istio-monitoring
+    patch: |
+      $patch: delete
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: istio-monitoring
+        namespace: flux-system
+  - target:
+      group: kustomize.toolkit.fluxcd.io
+      version: v1
+      kind: Kustomization
+      name: cilium-monitoring
+    patch: |
+      $patch: delete
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: cilium-monitoring
+        namespace: flux-system
+  - target:
+      group: kustomize.toolkit.fluxcd.io
+      version: v1
+      kind: Kustomization
+      name: flagger
+    patch: |
+      - op: replace
+        path: /spec/dependsOn
+        value:
+          - name: gateway-api

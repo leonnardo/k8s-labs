@@ -30,6 +30,6 @@ spec:
     # Route traffic with Gateway API HTTPRoutes, whichever controller
     # implements the Gateway.
     meshProvider: gatewayapi:v1
-    metricsServer: http://kube-prometheus-stack-prometheus.observability:9090
+    metricsServer: ${PROMETHEUS_URL}
     podMonitor:
-      enabled: true
+      enabled: ${ENABLE_PROMETHEUS_CRDS}

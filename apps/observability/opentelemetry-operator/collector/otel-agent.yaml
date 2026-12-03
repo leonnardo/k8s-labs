@@ -42,6 +42,11 @@ spec:
             endpoint: 0.0.0.0:4318
     processors:
       batch: {}
+      resource/cluster:
+        attributes:
+          - key: k8s.cluster.name
+            value: ${CLUSTER_NAME}
+            action: upsert
       # Names the pod that sent each span, found by the address it connected
       # from. Grafana uses it to go from a span to that pod's logs.
       k8sattributes:
@@ -65,9 +70,9 @@ spec:
       pipelines:
         logs:
           receivers: [file_log]
-          processors: [batch]
+          processors: [resource/cluster, batch]
           exporters: [otlp_http/loki]
         traces:
           receivers: [otlp]
-          processors: [k8sattributes, batch]
+          processors: [k8sattributes, resource/cluster, batch]
           exporters: [otlp_grpc/tempo]

@@ -1,5 +1,8 @@
 # Istio deploys an Envoy and a Service for this Gateway. Routes in any
 # namespace can attach to it with a hostname under *.localhost.
+# Ports 9090, 3100 and 4318 accept cross-cluster telemetry (Prometheus
+# remote-write / Flagger queries, Loki OTLP logs, Tempo OTLP traces) on the
+# primary cluster's Cilium LoadBalancer IP.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -20,9 +23,36 @@ spec:
       allowedRoutes:
         namespaces:
           from: All
+    - name: prometheus-ingest
+      port: 9090
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+    - name: loki-ingest
+      port: 3100
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+    - name: tempo-ingest
+      port: 4318
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
 ---
 # The Service is a LoadBalancer, which gets an address from Cilium. Its node
-# port is pinned to the one that bootstrap/kind.yaml maps to localhost:8080,
+# port is pinned to the one that bootstrap/kind.yaml maps to localhost:HTTP_PORT,
 # which works on every Docker, also where the host cannot reach that address.
 apiVersion: v1
 kind: ConfigMap
@@ -34,5 +64,12 @@ data:
     spec:
       type: LoadBalancer
       ports:
-        - port: 80
+        - name: http
+          port: 80
           nodePort: 30080
+        - name: prometheus-ingest
+          port: 9090
+        - name: loki-ingest
+          port: 3100
+        - name: tempo-ingest
+          port: 4318

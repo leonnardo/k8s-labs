@@ -37,33 +37,62 @@ Tested on macOS with OrbStack (the first two layers also on Linux) with:
 | Loki          | chart 21.6.2 (Loki 3.7)    |
 | Tempo         | chart 3.2.1 (Tempo 3.1)    |
 | OpenTelemetry Operator | chart 0.129.2, collector 0.162.0 |
+| vCluster      | chart 0.38.0               |
 
 ## Usage
 
 ```sh
-make up     # create the cluster and wait until every layer is ready
-make sync   # push ./apps and ./clusters and have Flux reconcile them now
-make down   # delete the cluster
+make up         # create a single primary cluster (mgmt-01) and wait until every layer is ready
+make up-multi   # create N peered management clusters (default: mgmt-01, mgmt-02)
+make sync       # push ./apps and ./clusters once and reconcile every running cluster
+make down       # delete the single cluster named by CLUSTER
+make down-multi # delete every cluster in CLUSTERS
 ```
 
-The loop is: edit files under `apps/`, run `make sync`, watch Flux apply
-them. Nothing has to be committed first.
+The loop is: edit files under `apps/` or `clusters/`, run `make sync`, watch
+Flux apply them. Nothing has to be committed first.
 
-Every command names the `kind-k8s-labs` context explicitly, so the lab never
+Every command names the `kind-<cluster>` context explicitly, so the lab never
 touches the cluster your current kubeconfig context points at.
 
-A second lab can run next to the first one, for example to try a change
-without touching the cluster you rely on. Give it a name and its own host
-ports and LoadBalancer addresses, and pass the same variables to every target:
+### Multi-cluster management clusters & child vClusters
+
+`make up-multi` creates N autonomous peer management clusters on the shared
+`k8s-labs` Docker network (`CLUSTERS="mgmt-01 mgmt-02 mgmt-03"` for 3+ clusters):
+
+- **Shared OCI registry & pull-through image cache:** a single standalone
+  [Zot](https://zotregistry.dev/) container (`k8s-labs-registry` on the
+  `k8s-labs` network, `localhost:5050` on the host) handles both `flux push
+  artifact` and on-demand image caching for `docker.io`, `ghcr.io`, `quay.io`
+  and `registry.k8s.io` via `containerd`'s `/etc/containerd/certs.d` mirrors
+  (`bootstrap/certs.d`). Images pulled by one cluster are served from the local
+  cache to every other cluster and survive `make down`.
+- **Auto-derived Cilium LB pools:** the primary cluster uses `172.30.0.240/29`
+  (port `8080`); each additional peer cluster gets its own `/29` pool from
+  `172.30.0.128/25` (up to 16 clusters) and host port `8081`, `8082`, etc.
+- **Istio Ambient multi-primary / multi-network:** `bootstrap/ca.sh` mints a
+  shared offline Root CA + per-cluster `cacerts` Secrets in
+  `~/.local/share/k8s-labs-ca/`; each cluster runs its own `istiod` and an
+  Ambient East-West HBONE Gateway (`gatewayClassName: istio-east-west`), peered
+  N-way via `bootstrap/peer.sh` (pure `kubectl`, no `istioctl` required).
+- **Unified observability:** the primary cluster runs Prometheus (remote-write
+  receiver enabled), Loki, Tempo and Grafana; peer clusters run a lightweight
+  OpenTelemetry collector (`clusters/peer`) shipping metrics, logs and traces
+  to the primary Gateway (`172.30.0.240` ports `9090`, `3100`, `4318`).
+- **Global `podinfo` failover:** `podinfo` and `podinfo-primary` are labeled
+  `istio.io/global: "true"` and return `hello from <cluster>`. Scale `podinfo`
+  to 0 on `mgmt-01` to watch `http://podinfo.localhost:8080` fail over across
+  the East-West HBONE Gateway to `mgmt-02` under strict mTLS and show up as
+  one distributed trace in Tempo/Grafana.
+- **Declarative child `vCluster`s:** each management cluster spins up a child
+  `vCluster` (`apps/vclusters/team-a`) via a Flux `HelmRelease` and reconciles
+  a sample `echo` workload directly into it via `Kustomization.spec.kubeConfig`.
+  Inspect the child cluster with:
 
 ```sh
-make up   CLUSTER=k8s-labs-2 HTTP_PORT=8081 REGISTRY_PORT=5051 LB_POOL=172.30.0.248/29
-make sync CLUSTER=k8s-labs-2 HTTP_PORT=8081 REGISTRY_PORT=5051
-make down CLUSTER=k8s-labs-2
+kubectl --context kind-mgmt-01 -n vcluster-team-a get secret vc-team-a -o jsonpath='{.data.config}' | base64 -d > /tmp/vc-team-a.yaml
+kubectl --context kind-mgmt-01 -n vcluster-team-a get pods
 ```
-
-Its context is `kind-k8s-labs-2`, its URLs end in `:8081` and its data is in
-`~/.local/share/k8s-labs-2`.
 
 ### Who does what
 
@@ -290,9 +319,12 @@ because it has to exist before Flux has anything to sync:
 
 | File                 | What it is                                        |
 | -------------------- | ------------------------------------------------- |
-| `kind.yaml`          | Cluster definition, host port mappings, the data mount and the control-plane metrics endpoints |
-| `registry.yaml`      | The in-cluster registry                           |
+| `kind.yaml`          | Cluster definition, host port mappings, data and `certs.d` mounts, and control-plane metrics endpoints |
+| `zot-config.json`    | Shared Zot OCI registry and on-demand pull-through image cache config |
+| `certs.d/`           | `containerd` mirror configs routing upstream pulls through Zot |
 | `lb-pool.yaml`       | The range of LoadBalancer addresses               |
+| `ca.sh`              | Shared offline Root CA and per-cluster Istio `cacerts` Secret bootstrap |
+| `peer.sh`            | N-way Istio remote secret peering across management clusters |
 | `flux-instance.yaml` | Flux version, components and where it syncs from  |
 
 `make up` also creates the Docker network `k8s-labs` when it is missing, with
@@ -391,6 +423,9 @@ because it stamps the chart version with the digest of the chart.
 7. ~~Cilium as the CNI, in place of kindnet and kube-proxy~~
 8. ~~Policies: default-deny `NetworkPolicy`, strict mTLS and `AuthorizationPolicy`~~
 9. ~~LoadBalancer addresses from Cilium~~
+10. ~~Shared OCI registry, N-cluster Flux and auto-derived Cilium LB pools~~
+11. ~~Shared Root CA, Istio Ambient multi-cluster (East-West HBONE) and unified observability~~
+12. ~~Declarative child vClusters managed by Flux~~
 
 Maybe later: Cilium as a second Gateway API controller next to Istio, to
 compare the two.

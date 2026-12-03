@@ -16,6 +16,33 @@ spec:
   path: ./apps/istio-system/istio/app
   prune: true
   wait: true
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-vars
+---
+# Ambient East-West HBONE Gateway for multi-network peering.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: istio-eastwest
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: istio
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
+  path: ./apps/istio-system/istio/eastwest
+  prune: true
+  wait: true
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-vars
 ---
 # Scrape targets for Istio. A separate Kustomization because the monitor CRDs
 # only exist once kube-prometheus-stack is installed.

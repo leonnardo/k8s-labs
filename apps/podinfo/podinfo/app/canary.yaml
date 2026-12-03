@@ -15,6 +15,15 @@ spec:
   service:
     port: 9898
     targetPort: http
+    # Mark both the apex Service (in-mesh / waypoint) and primary Service
+    # (ingress HTTPRoute backend) as global Ambient mesh services so traffic
+    # can load-balance and fail over across peered clusters.
+    apex:
+      labels:
+        istio.io/global: "true"
+    primary:
+      labels:
+        istio.io/global: "true"
     hosts:
       - podinfo.localhost
     gatewayRefs:

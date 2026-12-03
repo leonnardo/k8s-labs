@@ -1,0 +1,9 @@
+# Host namespace for the child vCluster `team-a`. Labeled for Istio Ambient so
+# pods synced from the child cluster into this namespace transparently join
+# the host management cluster's ztunnel mTLS mesh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vcluster-team-a
+  labels:
+    istio.io/dataplane-mode: ambient

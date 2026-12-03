@@ -1,0 +1,94 @@
+# Lightweight peer collector: tails container logs, receives OTLP traces and
+# scrapes Istio/Envoy Prometheus metrics locally, then ships all three signals
+# to the primary cluster's ingress Gateway (Loki, Tempo, Prometheus remote-write).
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: otel-agent
+  namespace: observability
+spec:
+  mode: daemonset
+  securityContext:
+    runAsUser: 0
+    runAsGroup: 0
+  volumes:
+    - name: pod-logs
+      hostPath:
+        path: /var/log/pods
+  volumeMounts:
+    - name: pod-logs
+      mountPath: /var/log/pods
+      readOnly: true
+  config:
+    receivers:
+      file_log:
+        include:
+          - /var/log/pods/*/*/*.log
+        exclude:
+          - /var/log/pods/observability_otel-agent-collector-*/*/*.log
+        include_file_path: true
+        start_at: end
+        operators:
+          - type: container
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+      prometheus:
+        config:
+          scrape_configs:
+            - job_name: istio-envoy
+              scrape_interval: 15s
+              metrics_path: /stats/prometheus
+              kubernetes_sd_configs:
+                - role: pod
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_container_port_number]
+                  action: keep
+                  regex: "15020"
+                - source_labels: [__meta_kubernetes_namespace]
+                  target_label: namespace
+                - source_labels: [__meta_kubernetes_pod_name]
+                  target_label: pod
+    processors:
+      batch: {}
+      resource/cluster:
+        attributes:
+          - key: k8s.cluster.name
+            value: ${CLUSTER_NAME}
+            action: upsert
+      k8sattributes:
+        pod_association:
+          - sources:
+              - from: connection
+        extract:
+          metadata:
+            - k8s.namespace.name
+            - k8s.pod.name
+            - k8s.deployment.name
+            - k8s.node.name
+    exporters:
+      otlp_http/loki:
+        endpoint: http://${PRIMARY_INGRESS_IP}:3100/otlp
+      otlp_http/tempo:
+        endpoint: http://${PRIMARY_INGRESS_IP}:4318
+      prometheusremotewrite:
+        endpoint: http://${PRIMARY_INGRESS_IP}:9090/api/v1/write
+        external_labels:
+          cluster: ${CLUSTER_NAME}
+    service:
+      pipelines:
+        logs:
+          receivers: [file_log]
+          processors: [resource/cluster, batch]
+          exporters: [otlp_http/loki]
+        traces:
+          receivers: [otlp]
+          processors: [k8sattributes, resource/cluster, batch]
+          exporters: [otlp_http/tempo]
+        metrics:
+          receivers: [prometheus]
+          processors: [resource/cluster, batch]
+          exporters: [prometheusremotewrite]
