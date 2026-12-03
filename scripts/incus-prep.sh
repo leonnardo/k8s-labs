@@ -50,9 +50,9 @@ done
 
 run_host() {
   if [[ -n "${SSH_HOST}" ]]; then
-    ssh -o BatchMode=yes "${SSH_HOST}" "$@"
+    ssh -o BatchMode=yes "${SSH_HOST}" bash -s <<<"$1"
   else
-    bash -c "$*"
+    bash -c "$1"
   fi
 }
 
