@@ -79,7 +79,7 @@ prepare_registry() {
 
   if ! run_host "incus info '${REGISTRY_NAME}' >/dev/null 2>&1"; then
     run_host "set -euo pipefail
-      incus init '${ZOT_IMAGE}' '${REGISTRY_NAME}' -c boot.autostart=true
+      incus init '${ZOT_IMAGE}' '${REGISTRY_NAME}' -c boot.autostart=true </dev/null
       incus config device add '${REGISTRY_NAME}' eth0 nic network='${INCUS_NETWORK}' ipv4.address='${REGISTRY_IP}'
       incus config device add '${REGISTRY_NAME}' cache disk pool='${INCUS_POOL}' source='${REGISTRY_VOLUME}' path=/var/lib/registry
     "
