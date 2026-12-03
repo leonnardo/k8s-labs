@@ -15,10 +15,6 @@ CLUSTERS      ?= mgmt-01 mgmt-02
 NETWORK       ?= k8s-labs
 REGISTRY_PORT ?= 5050
 
-FLUX_OPERATOR_VERSION := 0.64.0
-# Keep in step with the tag in apps/kube-system/cilium/app/release.yaml.
-CILIUM_VERSION        := 1.20.5
-
 ARTIFACT := oci://localhost:$(REGISTRY_PORT)/k8s-labs:latest
 
 # Extra Terraform/OpenTofu vars (override on the CLI if needed).
@@ -64,10 +60,14 @@ infra-multi: infra-init ## Stage 0: Provision N peer clusters (CLUSTERS) for PRO
 
 .PHONY: bootstrap
 bootstrap: ## Stage 1: Bootstrap Cilium, CA, Flux and peering from Stage 0 outputs
-	$(TF) -chdir=$(INFRA_DIR) output -json clusters \
-		| CILIUM_VERSION=$(CILIUM_VERSION) \
-		  FLUX_OPERATOR_VERSION=$(FLUX_OPERATOR_VERSION) \
-		  ./bootstrap/bootstrap.sh
+	$(TF) -chdir=$(INFRA_DIR) output -json clusters | ./bootstrap/bootstrap.sh
+
+.PHONY: validate
+validate: ## Validate manifests (kustomize + flux envsubst + kubeconform), Helmfile, shell scripts, and Terraform fmt
+	./scripts/validate.sh
+	helmfile -f bootstrap/helmfile/apps.yaml list >/dev/null
+	shellcheck bootstrap/*.sh scripts/*.sh
+	$(TF) fmt -check -diff -recursive infra
 
 .PHONY: up
 up: ## Provision and bootstrap a single cluster (PROVIDER=kind by default)

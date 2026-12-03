@@ -10,12 +10,12 @@ spec:
     - name: cilium
     - name: istio
   interval: 1h
-  retryInterval: 1m
   timeout: 10m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/vclusters/team-a/app
+  patches: []
   prune: true
   wait: true
 ---
@@ -31,13 +31,13 @@ spec:
     - name: vcluster-team-a
       namespace: flux-system
   interval: 1h
-  retryInterval: 1m
   timeout: 5m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
     namespace: flux-system
   path: ./apps/vclusters/team-a/workloads
+  patches: []
   prune: true
   wait: true
   kubeConfig:

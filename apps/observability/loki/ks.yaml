@@ -10,12 +10,12 @@ spec:
   dependsOn:
     - name: kube-prometheus-stack
   interval: 1h
-  retryInterval: 1m
   timeout: 10m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/observability/loki/app
+  patches: []
   prune: true
   wait: true
   postBuild:

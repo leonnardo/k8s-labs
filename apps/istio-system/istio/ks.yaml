@@ -8,12 +8,12 @@ spec:
   dependsOn:
     - name: gateway-api
   interval: 1h
-  retryInterval: 1m
   timeout: 10m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/istio-system/istio/app
+  patches: []
   prune: true
   wait: true
   postBuild:
@@ -31,12 +31,12 @@ spec:
   dependsOn:
     - name: istio
   interval: 1h
-  retryInterval: 1m
   timeout: 5m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/istio-system/istio/eastwest
+  patches: []
   prune: true
   wait: true
   postBuild:
@@ -56,12 +56,12 @@ spec:
     - name: istio
     - name: kube-prometheus-stack
   interval: 1h
-  retryInterval: 1m
   timeout: 5m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/istio-system/istio/monitors
+  patches: []
   prune: true
   wait: true
 ---
@@ -76,11 +76,11 @@ spec:
   dependsOn:
     - name: istio
   interval: 1h
-  retryInterval: 1m
   timeout: 5m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/istio-system/istio/policies
+  patches: []
   prune: true
   wait: true

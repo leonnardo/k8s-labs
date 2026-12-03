@@ -20,11 +20,11 @@ metadata:
   namespace: flux-system
 spec:
   interval: 1h
-  retryInterval: 1m
   timeout: 5m
   sourceRef:
     kind: GitRepository
     name: gateway-api
   path: ./config/crd
+  patches: []
   prune: true
   wait: true

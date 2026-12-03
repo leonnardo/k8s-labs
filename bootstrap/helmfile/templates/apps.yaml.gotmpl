@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=https://json.schemastore.org/helmfile.json
+# Single-source-of-truth bootstrap releases. Chart URLs, tags, and values are
+# read directly from the Flux HelmRelease manifests under apps/.
+{{- $root := "../../.." }}
+{{- if not (isFile (printf "%s/apps/kube-system/cilium/app/release.yaml" $root)) }}
+  {{- if isFile "../../apps/kube-system/cilium/app/release.yaml" }}
+    {{- $root = "../.." }}
+  {{- else if isFile "apps/kube-system/cilium/app/release.yaml" }}
+    {{- $root = "." }}
+  {{- end }}
+{{- end }}
+{{- $ciliumRelease := readFile (printf "%s/apps/kube-system/cilium/app/release.yaml" $root) | fromYaml }}
+{{- $ciliumChart := $ciliumRelease.spec.chart.spec }}
+{{- $ciliumProviderValues := env "CILIUM_PROVIDER_VALUES_FILE" }}
+{{- $fluxOperatorRelease := readFile (printf "%s/apps/flux-system/flux-operator/app/release.yaml" $root) | fromYaml }}
+{{- $fluxOperatorChart := $fluxOperatorRelease.spec.chart.spec }}
+
+helmDefaults:
+  cleanupOnFail: true
+  wait: true
+  args:
+    - --disable-openapi-validation
+
+releases:
+  - name: cilium
+    namespace: kube-system
+    createNamespace: false
+    chart: {{ $ciliumChart.url }}
+    version: {{ $ciliumChart.ref.tag | quote }}
+    values:
+      - {{ printf "%s/apps/kube-system/cilium/app/values.yaml" $root }}
+    {{- if $ciliumProviderValues }}
+      {{- if hasPrefix "/" $ciliumProviderValues }}
+      - {{ $ciliumProviderValues | quote }}
+      {{- else }}
+      - {{ printf "%s/%s" $root $ciliumProviderValues | quote }}
+      {{- end }}
+    {{- end }}
+
+  - name: flux-operator
+    namespace: flux-system
+    createNamespace: true
+    chart: {{ $fluxOperatorChart.url }}
+    version: {{ $fluxOperatorChart.ref.tag | quote }}
+    needs:
+      - kube-system/cilium
+    {{- if hasKey $fluxOperatorRelease.spec "values" }}
+    values:
+      -
+        {{- toYaml $fluxOperatorRelease.spec.values | nindent 8 }}
+    {{- end }}

@@ -10,12 +10,12 @@ spec:
   dependsOn:
     - name: cert-manager
   interval: 1h
-  retryInterval: 1m
   timeout: 10m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/observability/opentelemetry-operator/app
+  patches: []
   prune: true
   wait: true
 ---
@@ -28,12 +28,12 @@ spec:
   dependsOn:
     - name: opentelemetry-operator
   interval: 1h
-  retryInterval: 1m
   timeout: 10m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/observability/opentelemetry-operator/peer-collector
+  patches: []
   prune: true
   wait: true
   postBuild:

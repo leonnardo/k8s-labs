@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://json.schemastore.org/helmfile.json
+# Helmfile v1 only evaluates Go templates in `.gotmpl` files. This static
+# entrypoint lets callers run `helmfile -f bootstrap/helmfile/apps.yaml` (with
+# or without `--selector name=cilium` / `--selector name=flux-operator`) while
+# delegating template rendering to `templates/apps.yaml.gotmpl`.
+helmfiles:
+  - path: ./templates/apps.yaml.gotmpl
+    selectorsInherited: true

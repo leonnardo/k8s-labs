@@ -1,0 +1,18 @@
+# Peer-to-peer OCI image cache across cluster nodes.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: spegel
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cilium
+  interval: 1h
+  timeout: 5m
+  sourceRef:
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
+    name: flux-system
+  path: ./apps/kube-system/spegel/app
+  patches: []
+  prune: true
+  wait: true

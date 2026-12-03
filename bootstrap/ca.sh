@@ -5,14 +5,18 @@
 set -euo pipefail
 
 CLUSTER="${1:?usage: ca.sh <cluster-name> [context] [kubeconfig]}"
-CONTEXT="${2:-kind-${CLUSTER}}"
+CONTEXT="${2-kind-${CLUSTER}}"
 KUBECONFIG_PATH="${3:-}"
 CA_DIR="${CA_DIR:-${HOME}/.local/share/k8s-labs-ca}"
 CLUSTER_DIR="${CA_DIR}/${CLUSTER}"
 
 KUBECTL=(kubectl)
-[[ -n "${KUBECONFIG_PATH}" ]] && KUBECTL+=(--kubeconfig "${KUBECONFIG_PATH}")
-[[ -n "${CONTEXT}" ]] && KUBECTL+=(--context "${CONTEXT}")
+if [[ -n "${KUBECONFIG_PATH}" ]]; then
+  KUBECTL+=(--kubeconfig "${KUBECONFIG_PATH}")
+fi
+if [[ -n "${CONTEXT}" ]]; then
+  KUBECTL+=(--context "${CONTEXT}")
+fi
 
 mkdir -p "${CA_DIR}" "${CLUSTER_DIR}"
 
@@ -33,7 +37,7 @@ if [[ ! -f "${CLUSTER_DIR}/ca-cert.pem" || ! -f "${CLUSTER_DIR}/ca-key.pem" ]]; 
     -out "${CLUSTER_DIR}/ca-cert.csr" \
     -subj "/O=k8s-labs/L=${CLUSTER}/CN=Intermediate CA (${CLUSTER})"
 
-  cat > "${CLUSTER_DIR}/ext.cnf" <<EOF
+  cat > "${CLUSTER_DIR}/ext.cnf" <<'EOF'
 basicConstraints = critical, CA:TRUE, pathlen:0
 keyUsage = critical, digitalSignature, keyCertSign, cRLSign
 subjectKeyIdentifier = hash

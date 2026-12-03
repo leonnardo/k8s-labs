@@ -8,12 +8,12 @@ spec:
   dependsOn:
     - name: istio
   interval: 1h
-  retryInterval: 1m
   timeout: 5m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/istio-ingress/ingress/app
+  patches: []
   prune: true
   postBuild:
     substituteFrom:

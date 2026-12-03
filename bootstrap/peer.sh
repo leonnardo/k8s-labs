@@ -28,15 +28,19 @@ kctl() {
   local ctx="$1" kc="$2"
   shift 2
   local args=()
-  [[ -n "${kc}" ]] && args+=(--kubeconfig "${kc}")
-  [[ -n "${ctx}" ]] && args+=(--context "${ctx}")
+  if [[ -n "${kc}" ]]; then
+    args+=(--kubeconfig "${kc}")
+  fi
+  if [[ -n "${ctx}" ]]; then
+    args+=(--context "${ctx}")
+  fi
   kubectl "${args[@]}" "$@"
 }
 
 # Ensure every cluster has a token Secret for istio-reader-service-account.
-for i in $(seq 0 $((COUNT - 1))); do
-  ctx="$(jq -r ".[$i].context // \"\"" <<<"${CLUSTERS_JSON}")"
-  kc="$(jq -r ".[$i].kubeconfig // \"\"" <<<"${CLUSTERS_JSON}")"
+for ((i = 0; i < COUNT; i++)); do
+  ctx="$(jq -r --argjson i "${i}" '.[$i].context // ""' <<<"${CLUSTERS_JSON}")"
+  kc="$(jq -r --argjson i "${i}" '.[$i].kubeconfig // ""' <<<"${CLUSTERS_JSON}")"
 
   kctl "${ctx}" "${kc}" -n istio-system wait sa/istio-reader-service-account --for=create --timeout=2m >/dev/null 2>&1 || true
 
@@ -51,22 +55,24 @@ metadata:
 type: kubernetes.io/service-account-token
 EOF
 
-  for _ in $(seq 1 30); do
+  for _ in {1..30}; do
     token="$(kctl "${ctx}" "${kc}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.token}' 2>/dev/null || true)"
-    [[ -n "${token}" ]] && break
+    if [[ -n "${token}" ]]; then
+      break
+    fi
     sleep 1
   done
 done
 
 # Exchange remote kubeconfig secrets between every pair of distinct clusters.
-for i in $(seq 0 $((COUNT - 1))); do
-  src="$(jq -r ".[$i].name" <<<"${CLUSTERS_JSON}")"
-  src_ctx="$(jq -r ".[$i].context // \"\"" <<<"${CLUSTERS_JSON}")"
-  src_kc="$(jq -r ".[$i].kubeconfig // \"\"" <<<"${CLUSTERS_JSON}")"
-  server="$(jq -r ".[$i].api_server" <<<"${CLUSTERS_JSON}")"
+for ((i = 0; i < COUNT; i++)); do
+  src="$(jq -r --argjson i "${i}" '.[$i].name' <<<"${CLUSTERS_JSON}")"
+  src_ctx="$(jq -r --argjson i "${i}" '.[$i].context // ""' <<<"${CLUSTERS_JSON}")"
+  src_kc="$(jq -r --argjson i "${i}" '.[$i].kubeconfig // ""' <<<"${CLUSTERS_JSON}")"
+  server="$(jq -r --argjson i "${i}" '.[$i].api_server' <<<"${CLUSTERS_JSON}")"
 
   ca_data="$(kctl "${src_ctx}" "${src_kc}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.ca\.crt}')"
-  token="$(kctl "${src_ctx}" "${src_kc}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.token}' | base64 --decode)"
+  token="$(kctl "${src_ctx}" "${src_kc}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.token}' | base64 -d)"
 
   kubeconfig=$(cat <<EOF
 apiVersion: v1
@@ -89,11 +95,13 @@ users:
 EOF
 )
 
-  for j in $(seq 0 $((COUNT - 1))); do
-    [[ "${i}" == "${j}" ]] && continue
-    dst="$(jq -r ".[$j].name" <<<"${CLUSTERS_JSON}")"
-    dst_ctx="$(jq -r ".[$j].context // \"\"" <<<"${CLUSTERS_JSON}")"
-    dst_kc="$(jq -r ".[$j].kubeconfig // \"\"" <<<"${CLUSTERS_JSON}")"
+  for ((j = 0; j < COUNT; j++)); do
+    if [[ "${i}" -eq "${j}" ]]; then
+      continue
+    fi
+    dst="$(jq -r --argjson j "${j}" '.[$j].name' <<<"${CLUSTERS_JSON}")"
+    dst_ctx="$(jq -r --argjson j "${j}" '.[$j].context // ""' <<<"${CLUSTERS_JSON}")"
+    dst_kc="$(jq -r --argjson j "${j}" '.[$j].kubeconfig // ""' <<<"${CLUSTERS_JSON}")"
 
     echo "Peering ${dst} -> ${src} (${server})"
     kctl "${dst_ctx}" "${dst_kc}" -n istio-system create secret generic "istio-remote-secret-${src}" \

@@ -1,0 +1,26 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: spegel
+  namespace: kube-system
+spec:
+  interval: 1h
+  chart:
+    kind: OCIRepository
+    spec:
+      url: oci://ghcr.io/spegel-org/helm-charts/spegel
+      ref:
+        tag: 0.8.2
+  values:
+    spegel:
+      # Talos places containerd registry mirror configs under /etc/cri/conf.d/hosts.
+      containerdRegistryConfigPath: /etc/cri/conf.d/hosts
+    # Disabled so Spegel starts immediately after Cilium without depending on
+    # Prometheus Operator CRDs.
+    serviceMonitor:
+      enabled: false
+    # Talos nodes carry k8s-labs.io/spegel=true via infra/modules/talos-cluster;
+    # kind uses Zot's pull-through cache instead, so 0 pods schedule on kind.
+    nodeSelector:
+      kubernetes.io/os: linux
+      k8s-labs.io/spegel: "true"

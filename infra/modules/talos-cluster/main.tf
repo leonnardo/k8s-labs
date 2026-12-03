@@ -17,6 +17,72 @@ locals {
           }
         }
       }),
+      # Talos v1.14 defaults to sandboxed PID/mount namespaces (workloadIsolation: true),
+      # which breaks node-exporter and otel-agent host mounts.
+      yamlencode({
+        apiVersion        = "v1alpha1"
+        kind              = "SecurityProfileConfig"
+        workloadIsolation = false
+      }),
+      # Required for Spegel P2P OCI mirror (keep unpacked layers) and non-root device ownership.
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "CRICustomizationConfig"
+        name       = "containerd"
+        content    = <<-EOT
+          [plugins."io.containerd.cri.v1.images"]
+            discard_unpacked_layers = false
+          [plugins."io.containerd.cri.v1.runtime"]
+            device_ownership_from_security_context = true
+        EOT
+      }),
+      # Label Talos nodes so Spegel schedules automatically (staying dormant on kind clusters that use Zot).
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "KubeNodeConfig"
+        labels = {
+          "k8s-labs.io/spegel" = "true"
+        }
+      }),
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "KubeletConfig"
+        config = {
+          crashLoopBackOff = {
+            maxContainerRestartPeriod = "60s"
+          }
+          imageMaximumGCAge               = "168h"
+          maxParallelImagePulls           = 3
+          serializeImagePulls             = false
+          shutdownGracePeriod             = "90s"
+          shutdownGracePeriodCriticalPods = "60s"
+        }
+      }),
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "SysctlConfig"
+        params = {
+          "fs.inotify.max_user_watches"        = "1048576"
+          "fs.inotify.max_user_instances"      = "8192"
+          "net.core.rmem_max"                  = "7500000"
+          "net.core.wmem_max"                  = "7500000"
+          "net.ipv4.neigh.default.gc_thresh1"  = "4096"
+          "net.ipv4.neigh.default.gc_thresh2"  = "8192"
+          "net.ipv4.neigh.default.gc_thresh3"  = "16384"
+          "net.ipv4.tcp_slow_start_after_idle" = "0"
+          "user.max_user_namespaces"           = "11255"
+        }
+      }),
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "FilesystemTrimConfig"
+        interval   = "168h0m0s"
+      }),
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "FilesystemScrubConfig"
+        interval   = "168h0m0s"
+      }),
     ],
     length(var.cert_sans) > 0 ? [
       yamlencode({
@@ -30,6 +96,16 @@ locals {
   controlplane_patches = concat(
     local.common_patches,
     [
+      # Expose etcd metrics on all interfaces so Prometheus can scrape etcd on Talos just like on kind.
+      yamlencode({
+        cluster = {
+          etcd = {
+            extraArgs = {
+              listen-metrics-urls = "http://0.0.0.0:2381"
+            }
+          }
+        }
+      }),
       # Disable Flannel CNI and kube-proxy so Cilium owns both.
       yamlencode({
         apiVersion = "v1alpha1"
@@ -41,6 +117,18 @@ locals {
         kind       = "KubeProxyConfig"
         enabled    = false
       }),
+      yamlencode(merge(
+        {
+          apiVersion = "v1alpha1"
+          kind       = "KubeAPIServerConfig"
+          extraArgs = {
+            "enable-aggregator-routing" = "true"
+          }
+        },
+        length(var.cert_sans) > 0 ? {
+          certExtraSANs = var.cert_sans
+        } : {},
+      )),
       yamlencode({
         apiVersion = "v1alpha1"
         kind       = "KubeControllerManagerConfig"
@@ -54,19 +142,39 @@ locals {
         extraArgs = {
           bind-address = "0.0.0.0"
         }
+        config = {
+          profiles = [
+            {
+              schedulerName = "default-scheduler"
+              pluginConfig = [
+                {
+                  name = "PodTopologySpread"
+                  args = {
+                    defaultingType = "List"
+                    defaultConstraints = [
+                      {
+                        maxSkew           = 1
+                        topologyKey       = "kubernetes.io/hostname"
+                        whenUnsatisfiable = "ScheduleAnyway"
+                      },
+                    ]
+                  }
+                },
+              ]
+            },
+          ]
+        }
       }),
     ],
-    length(var.cert_sans) > 0 ? [
-      yamlencode({
-        apiVersion    = "v1alpha1"
-        kind          = "KubeAPIServerConfig"
-        certExtraSANs = var.cert_sans
-      }),
-    ] : [],
     length(var.workers) == 0 ? [
       yamlencode({
         apiVersion = "v1alpha1"
         kind       = "KubeNodeConfig"
+        labels = {
+          "node.kubernetes.io/exclude-from-external-load-balancers" = {
+            "$patch" = "delete"
+          }
+        }
         taints = {
           "node-role.kubernetes.io/control-plane" = {
             "$patch" = "delete"

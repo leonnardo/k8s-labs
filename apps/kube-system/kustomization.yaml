@@ -5,3 +5,4 @@ resources:
   - gateway-api/ks.yaml
   - local-path-provisioner/ks.yaml
   - metrics-server/ks.yaml
+  - spegel/ks.yaml

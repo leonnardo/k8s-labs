@@ -12,12 +12,12 @@ spec:
     - name: flagger-metrics
     - name: loadtester
   interval: 1h
-  retryInterval: 1m
   timeout: 5m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/podinfo/podinfo/app
+  patches: []
   prune: true
   wait: true
   postBuild:

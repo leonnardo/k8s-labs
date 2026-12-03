@@ -12,12 +12,12 @@ spec:
     # Prometheus, and the PodMonitor CRD for Flagger's own metrics.
     - name: kube-prometheus-stack
   interval: 1h
-  retryInterval: 1m
   timeout: 5m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/flagger-system/flagger/app
+  patches: []
   prune: true
   wait: true
   postBuild:
@@ -36,11 +36,11 @@ spec:
   dependsOn:
     - name: flagger
   interval: 1h
-  retryInterval: 1m
   timeout: 5m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/flagger-system/flagger/metrics
+  patches: []
   prune: true
   wait: true

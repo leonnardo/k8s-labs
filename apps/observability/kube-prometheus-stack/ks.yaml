@@ -13,12 +13,12 @@ spec:
     # Dynamic local StorageClass for VM/Talos clusters.
     - name: local-path-provisioner
   interval: 1h
-  retryInterval: 1m
   timeout: 15m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/observability/kube-prometheus-stack/app
+  patches: []
   prune: true
   postBuild:
     substituteFrom:

@@ -1,0 +1,15 @@
+# Same release name and namespace as bootstrap, so Flux adopts that release
+# instead of installing a second one.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flux-operator
+  namespace: flux-system
+spec:
+  interval: 1h
+  chart:
+    kind: OCIRepository
+    spec:
+      url: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator
+      ref:
+        tag: 0.64.0

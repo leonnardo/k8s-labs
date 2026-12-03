@@ -11,8 +11,6 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CILIUM_VERSION="${CILIUM_VERSION:-1.20.5}"
-FLUX_OPERATOR_VERSION="${FLUX_OPERATOR_VERSION:-0.64.0}"
 
 if [[ $# -ge 1 ]]; then
   CLUSTERS_JSON="$(cat "$1")"
@@ -54,32 +52,42 @@ bootstrap_cluster() {
 
   local KUBECTL=(kubectl)
   local HELM=(helm)
+  local HELMFILE=(helmfile -f "${REPO_ROOT}/bootstrap/helmfile/apps.yaml")
+  _HELM_CACHE_DIR="$(mktemp -d)"
+  trap 'rm -rf "${_HELM_CACHE_DIR:-}"' EXIT
+  local helmfile_env=(
+    "HELMFILE_CACHE_HOME=${_HELM_CACHE_DIR}/helmfile"
+    "HELM_CACHE_HOME=${_HELM_CACHE_DIR}/helm"
+  )
   if [[ -n "${kubeconfig}" ]]; then
     KUBECTL+=(--kubeconfig "${kubeconfig}")
     HELM+=(--kubeconfig "${kubeconfig}")
+    helmfile_env+=("KUBECONFIG=${kubeconfig}")
   fi
   if [[ -n "${context}" ]]; then
     KUBECTL+=(--context "${context}")
     HELM+=(--kube-context "${context}")
+    HELMFILE+=(--kube-context "${context}")
   fi
 
   echo "[${name}] Bootstrapping (profile=${profile}, lb_pool=${lb_pool}, sync=${sync_kind})"
 
   # 1. Cilium + provider overrides + LB IP pool
-  local cilium_helm_args=(--values "${REPO_ROOT}/apps/kube-system/cilium/app/values.yaml")
+  local resolved_cilium=""
   if [[ -n "${cilium_values_file}" ]]; then
-    local resolved_cilium="${cilium_values_file}"
-    [[ "${resolved_cilium}" != /* ]] && resolved_cilium="${REPO_ROOT}/${resolved_cilium}"
-    cilium_helm_args+=(--values "${resolved_cilium}")
+    resolved_cilium="${cilium_values_file}"
+    if [[ "${resolved_cilium}" != /* ]]; then
+      resolved_cilium="${REPO_ROOT}/${resolved_cilium}"
+    fi
     "${KUBECTL[@]}" -n kube-system create configmap cilium-provider-values \
       --from-file=values.yaml="${resolved_cilium}" \
       --dry-run=client -o yaml | "${KUBECTL[@]}" apply --validate=false -f -
   fi
 
   if ! "${HELM[@]}" -n kube-system status cilium >/dev/null 2>&1; then
-    "${HELM[@]}" install cilium oci://quay.io/cilium/charts/cilium \
-      --version "${CILIUM_VERSION}" --namespace kube-system \
-      "${cilium_helm_args[@]}" --disable-openapi-validation --wait
+    env "${helmfile_env[@]}" \
+      CILIUM_PROVIDER_VALUES_FILE="${resolved_cilium}" \
+      "${HELMFILE[@]}" -l name=cilium sync
   fi
   "${KUBECTL[@]}" wait node --all --for=condition=Ready --timeout=3m
   "${KUBECTL[@]}" wait crd/ciliumloadbalancerippools.cilium.io \
@@ -91,10 +99,8 @@ bootstrap_cluster() {
   "${REPO_ROOT}/bootstrap/ca.sh" "${name}" "${context}" "${kubeconfig}"
 
   # 3. Flux Operator + cluster-vars + FluxInstance
-  "${HELM[@]}" upgrade --install flux-operator \
-    oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator \
-    --version "${FLUX_OPERATOR_VERSION}" \
-    --namespace flux-system --create-namespace --disable-openapi-validation --wait
+  env "${helmfile_env[@]}" \
+    "${HELMFILE[@]}" -l name=flux-operator sync --skip-needs
 
   local prom_url="http://kube-prometheus-stack-prometheus.observability:9090"
   local prom_crds="true"
@@ -152,15 +158,78 @@ spec:
     patches:
 ${insecure_patch}
       - target:
+          group: kustomize.toolkit.fluxcd.io
           kind: Kustomization
           name: flux-system
         patch: |
+          - op: add
+            path: /spec/deletionPolicy
+            value: WaitForTermination
           - op: add
             path: /spec/postBuild
             value:
               substituteFrom:
                 - kind: ConfigMap
                   name: cluster-vars
+          - op: add
+            path: /spec/patches
+            value:
+              - target:
+                  group: kustomize.toolkit.fluxcd.io
+                  kind: Kustomization
+                patch: |
+                  - op: add
+                    path: /spec/deletionPolicy
+                    value: WaitForTermination
+                  - op: add
+                    path: /spec/retryInterval
+                    value: 1m
+                  - op: add
+                    path: /spec/patches/0
+                    value:
+                      target:
+                        group: helm.toolkit.fluxcd.io
+                        kind: HelmRelease
+                      patch: |
+                        apiVersion: helm.toolkit.fluxcd.io/v2
+                        kind: HelmRelease
+                        metadata:
+                          name: _
+                        spec:
+                          install:
+                            crds: CreateReplace
+                            strategy:
+                              name: RetryOnFailure
+                          rollback:
+                            cleanupOnFail: true
+                          upgrade:
+                            cleanupOnFail: true
+                            crds: CreateReplace
+                            remediation:
+                              retries: 2
+      - target:
+          kind: Deployment
+          name: kustomize-controller
+        patch: |
+          - op: replace
+            path: /spec/template/spec/volumes/0
+            value:
+              name: temp
+              emptyDir:
+                medium: Memory
+      - target:
+          kind: Deployment
+          name: helm-controller
+        patch: |
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --feature-gates=OOMWatch=true
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --oom-watch-memory-threshold=95
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --oom-watch-interval=500ms
 EOF
 
   "${KUBECTL[@]}" -n flux-system wait fluxinstance/flux --for=condition=Ready --timeout=5m
@@ -184,8 +253,8 @@ if [[ ! -f "${CA_DIR}/root-cert.pem" || ! -f "${CA_DIR}/root-key.pem" ]]; then
 fi
 
 pids=()
-for i in $(seq 0 $((COUNT - 1))); do
-  c="$(jq -c ".[$i]" <<<"${CLUSTERS_JSON}")"
+for ((i = 0; i < COUNT; i++)); do
+  c="$(jq -c --argjson i "${i}" '.[$i]' <<<"${CLUSTERS_JSON}")"
   bootstrap_cluster "${c}" &
   pids+=("$!")
 done

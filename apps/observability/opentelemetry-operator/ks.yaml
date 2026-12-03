@@ -9,12 +9,12 @@ spec:
   dependsOn:
     - name: cert-manager
   interval: 1h
-  retryInterval: 1m
   timeout: 10m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/observability/opentelemetry-operator/app
+  patches: []
   prune: true
   wait: true
 ---
@@ -31,12 +31,12 @@ spec:
     - name: loki
     - name: tempo
   interval: 1h
-  retryInterval: 1m
   timeout: 10m
   sourceRef:
     kind: ${FLUX_SOURCE_KIND:=OCIRepository}
     name: flux-system
   path: ./apps/observability/opentelemetry-operator/collector
+  patches: []
   prune: true
   wait: true
   postBuild:

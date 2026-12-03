@@ -13,9 +13,12 @@ demo app locked down with network and mesh policies.
 
 ## Requirements
 
-Docker, `kind`, `kubectl`, `helm` and the `flux` CLI. Give Docker at least 4
-CPUs: the default CPU requests add up to about 2.5 cores, and on a 2-CPU
-machine `istiod` stays Pending.
+Docker and the pinned CLI toolchain in [`.mise/config.toml`](.mise/config.toml)
+(`mise install` installs `kind`, `kubectl`, `helm`, `helmfile`, `flux`,
+`kustomize`, `kubeconform`, `opentofu`, `talosctl`, `jq`, `yq`, `shellcheck`,
+`lefthook`, `oxfmt`, and `zizmor`, and wires up pre-commit hooks). Give Docker
+at least 4 CPUs: the default CPU requests add up to about 2.5 cores, and on a
+2-CPU machine `istiod` stays Pending.
 
 Tested on macOS with OrbStack (the first two layers also on Linux) with:
 
@@ -24,8 +27,10 @@ Tested on macOS with OrbStack (the first two layers also on Linux) with:
 | kind          | v0.33.0 (Kubernetes v1.37) |
 | kubectl       | v1.37.3                    |
 | helm          | v4.3.2                     |
-| flux CLI      | v2.10.0                    |
+| helmfile      | v1.8.5                     |
+| flux CLI      | v2.10.1                    |
 | Cilium        | 1.20.5, replaces kube-proxy |
+| Spegel        | 0.8.2 (Talos nodes)        |
 | Flux Operator | 0.64.0, installs Flux 2.10 |
 | Gateway API   | v1.6.1, standard channel   |
 | Istio         | 1.32.0, ambient mode       |
@@ -42,6 +47,7 @@ Tested on macOS with OrbStack (the first two layers also on Linux) with:
 ## Usage
 
 ```sh
+make validate   # validate manifests (kustomize + flux envsubst + kubeconform), Helmfile, shell scripts, and Terraform fmt
 make up         # create a single primary cluster (mgmt-01) and wait until every layer is ready
 make up-multi   # create N peered management clusters (default: mgmt-01, mgmt-02)
 make sync       # push ./apps and ./clusters once and reconcile every running cluster
@@ -283,6 +289,8 @@ cluster-wide ones such as the Gateway API CRDs are under `kube-system`.
 | `cilium` | `kube-system/cilium` | The `cilium` chart; takes over the release that `make up` installed | |
 | `cilium-monitoring` | `kube-system/cilium`, directory `monitoring/` | Monitors for the agent and the operator, and the `HTTPRoute` of the Hubble UI | `cilium`, `kube-prometheus-stack` |
 | `cilium-policies` | `kube-system/cilium`, directory `policies/` | Lets kubelet probes into ambient pods under a default-deny policy, and announces LoadBalancer addresses on the Docker network | `cilium` |
+| `spegel` | `kube-system/spegel` | P2P OCI registry mirror scheduled onto Talos nodes (`k8s-labs.io/spegel=true`); dormant on `kind`, which uses Zot | `cilium` |
+| `flux-operator` | `flux-system/flux-operator` | Takes over the `flux-operator` release installed by `bootstrap/helmfile` | |
 | `gateway-api` | `kube-system/gateway-api` | Gateway API CRDs, fetched from upstream at a tag | |
 | `istio` | `istio-system/istio` | `istio-base`, `istiod`, `istio-cni`, `ztunnel` charts | `gateway-api` |
 | `istio-policies` | `istio-system/istio`, directory `policies/` | Strict mTLS for the whole mesh | `istio` |
@@ -355,8 +363,14 @@ because it stamps the chart version with the digest of the chart.
 - kubeadm binds the metrics of etcd, the scheduler and the controller manager
   to localhost. `bootstrap/kind.yaml` moves them to `0.0.0.0` so that
   Prometheus can scrape them.
-- The Cilium version is written twice: in the Makefile, for the first
-  install, and in `apps/kube-system/cilium/app/release.yaml`.
+- Bootstrap Helm releases (`cilium` and `flux-operator`) are driven by
+  [`bootstrap/helmfile/apps.yaml`](bootstrap/helmfile/apps.yaml), which reads
+  chart URLs, tags and values straight from the Flux `HelmRelease` manifests
+  under `apps/` so there is a single source of truth.
+- `spegel` targets nodes labeled `k8s-labs.io/spegel=true` (applied
+  automatically by [`infra/modules/talos-cluster`](infra/modules/talos-cluster/main.tf)
+  alongside Talos's `CRICustomizationConfig`). On `kind` clusters, zero Spegel
+  pods schedule and Zot continues serving the pull-through image cache.
 - Istio ambient needs three things from Cilium, all set in the values file:
   `cni.exclusive: false`, `socketLB.hostNamespaceOnly: true` and iptables
   masquerading (`bpf.masquerade` left off).

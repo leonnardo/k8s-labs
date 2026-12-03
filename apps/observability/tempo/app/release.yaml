@@ -1,18 +1,4 @@
 # The community chart. grafana/helm-charts/tempo is deprecated.
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: OCIRepository
-metadata:
-  name: tempo
-  namespace: observability
-spec:
-  interval: 1h
-  url: oci://ghcr.io/grafana-community/helm-charts/tempo
-  ref:
-    tag: 3.2.1
-  layerSelector:
-    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
-    operation: copy
----
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -20,9 +6,12 @@ metadata:
   namespace: observability
 spec:
   interval: 1h
-  chartRef:
+  chart:
     kind: OCIRepository
-    name: tempo
+    spec:
+      url: oci://ghcr.io/grafana-community/helm-charts/tempo
+      ref:
+        tag: 3.2.1
   values:
     tempo:
       retention: 72h

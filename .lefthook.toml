@@ -1,0 +1,43 @@
+glob_matcher = "doublestar"
+
+[pre-commit]
+parallel = true
+
+[[pre-commit.jobs]]
+name = "shellcheck"
+glob = "**/*.sh"
+run = "shellcheck {staged_files}"
+
+[[pre-commit.jobs]]
+name = "oxfmt"
+glob = "**/*.{json,json5,md,toml,yaml,yml}"
+exclude = [
+  ".mise/config.toml",
+  ".mise/locks/**",
+]
+run = "oxfmt --no-error-on-unmatched-pattern {staged_files}"
+stage_fixed = true
+
+[[pre-commit.jobs]]
+name = "terraform-fmt"
+glob = "infra/**/*.tf"
+run = """
+if command -v terraform >/dev/null 2>&1; then
+  terraform fmt -check -diff {staged_files}
+elif command -v tofu >/dev/null 2>&1; then
+  tofu fmt -check -diff {staged_files}
+else
+  echo "Neither terraform nor tofu found in PATH; run 'mise install'." >&2
+  exit 1
+fi
+"""
+
+[[pre-commit.jobs]]
+name = "zizmor"
+glob = ".github/workflows/*.yaml"
+run = "zizmor --offline {staged_files}"
+
+[[pre-commit.jobs]]
+name = "kubeconform"
+glob = "{apps,clusters}/**"
+run = "./scripts/validate.sh"

@@ -7,6 +7,7 @@ kind: Kustomization
 resources:
   - ../../apps/cert-manager
   - ../../apps/flagger-system
+  - ../../apps/flux-system
   - ../../apps/istio-ingress
   - ../../apps/istio-system
   - ../../apps/kube-system

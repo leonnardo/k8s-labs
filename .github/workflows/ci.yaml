@@ -1,0 +1,46 @@
+---
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  validate:
+    name: Validate & Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install toolchain
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+
+      - name: Validate Kubernetes & Flux manifests
+        run: ./scripts/validate.sh
+
+      - name: Validate bootstrap Helmfile
+        run: helmfile -f bootstrap/helmfile/apps.yaml list
+
+      - name: Lint shell scripts
+        run: shellcheck bootstrap/*.sh scripts/*.sh
+
+      - name: Audit GitHub Actions workflows
+        run: zizmor --offline .github/workflows/*.yaml
+
+      - name: Check Terraform formatting
+        run: tofu fmt -check -diff -recursive infra
