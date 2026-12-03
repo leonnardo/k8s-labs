@@ -2,8 +2,8 @@
 # Stage 1: Provider-agnostic cluster bootstrap.
 #
 # Reads a JSON array of cluster objects (matching Terraform/OpenTofu's
-# `output "clusters"`) from stdin or from a file path given as $1, then for
-# each cluster installs:
+# `output "clusters"`) from stdin or from a file path given as $1, then
+# bootstraps all clusters in parallel:
 #   1. Cilium (CNI + kube-proxy replacement + L2 LoadBalancer IP pool)
 #   2. Shared offline Root CA + per-cluster Istio `cacerts` Secret
 #   3. Flux Operator + `cluster-vars` ConfigMap + `FluxInstance`
@@ -26,8 +26,12 @@ if [[ "${COUNT}" -eq 0 ]]; then
   exit 1
 fi
 
-for i in $(seq 0 $((COUNT - 1))); do
-  c="$(jq -c ".[$i]" <<<"${CLUSTERS_JSON}")"
+bootstrap_cluster() {
+  local c="$1"
+
+  local name profile network_name context kubeconfig lb_pool peer_lb_cidr
+  local primary_ingress_ip ingress_domain storage_class cilium_values_file
+  local sync_kind sync_url sync_ref sync_insecure
 
   name="$(jq -r '.name' <<<"${c}")"
   profile="$(jq -r '.profile // "primary"' <<<"${c}")"
@@ -48,8 +52,8 @@ for i in $(seq 0 $((COUNT - 1))); do
   fi
   sync_insecure="$(jq -r '.sync.insecure // false' <<<"${c}")"
 
-  KUBECTL=(kubectl)
-  HELM=(helm)
+  local KUBECTL=(kubectl)
+  local HELM=(helm)
   if [[ -n "${kubeconfig}" ]]; then
     KUBECTL+=(--kubeconfig "${kubeconfig}")
     HELM+=(--kubeconfig "${kubeconfig}")
@@ -59,12 +63,12 @@ for i in $(seq 0 $((COUNT - 1))); do
     HELM+=(--kube-context "${context}")
   fi
 
-  echo "==> Bootstrapping cluster '${name}' (profile=${profile}, lb_pool=${lb_pool}, sync=${sync_kind})"
+  echo "[${name}] Bootstrapping (profile=${profile}, lb_pool=${lb_pool}, sync=${sync_kind})"
 
   # 1. Cilium + provider overrides + LB IP pool
-  cilium_helm_args=(--values "${REPO_ROOT}/apps/kube-system/cilium/app/values.yaml")
+  local cilium_helm_args=(--values "${REPO_ROOT}/apps/kube-system/cilium/app/values.yaml")
   if [[ -n "${cilium_values_file}" ]]; then
-    resolved_cilium="${cilium_values_file}"
+    local resolved_cilium="${cilium_values_file}"
     [[ "${resolved_cilium}" != /* ]] && resolved_cilium="${REPO_ROOT}/${resolved_cilium}"
     cilium_helm_args+=(--values "${resolved_cilium}")
     "${KUBECTL[@]}" -n kube-system create configmap cilium-provider-values \
@@ -92,8 +96,8 @@ for i in $(seq 0 $((COUNT - 1))); do
     --version "${FLUX_OPERATOR_VERSION}" \
     --namespace flux-system --create-namespace --disable-openapi-validation --wait
 
-  prom_url="http://kube-prometheus-stack-prometheus.observability:9090"
-  prom_crds="true"
+  local prom_url="http://kube-prometheus-stack-prometheus.observability:9090"
+  local prom_crds="true"
   if [[ "${profile}" == "peer" ]]; then
     prom_url="http://${primary_ingress_ip}:9090"
     prom_crds="false"
@@ -111,7 +115,7 @@ for i in $(seq 0 $((COUNT - 1))); do
     --from-literal=FLUX_SOURCE_KIND="${sync_kind}" \
     --dry-run=client -o yaml | "${KUBECTL[@]}" apply --validate=false -f -
 
-  insecure_patch=""
+  local insecure_patch=""
   if [[ "${sync_kind}" == "OCIRepository" && "${sync_insecure}" == "true" ]]; then
     insecure_patch=$(cat <<'PATCH'
       - target:
@@ -162,7 +166,40 @@ EOF
   "${KUBECTL[@]}" -n flux-system wait fluxinstance/flux --for=condition=Ready --timeout=5m
   "${KUBECTL[@]}" -n flux-system wait kustomization/flux-system --for=condition=Ready --timeout=2m
   "${KUBECTL[@]}" wait kustomization --all --all-namespaces --for=condition=Ready --timeout=15m
+  echo "[${name}] Ready!"
+}
+
+# Pre-create the shared Root CA once sequentially before fanning out so parallel
+# workers never race on root-cert.pem creation.
+CA_DIR="${CA_DIR:-${HOME}/.local/share/k8s-labs-ca}"
+mkdir -p "${CA_DIR}"
+if [[ ! -f "${CA_DIR}/root-cert.pem" || ! -f "${CA_DIR}/root-key.pem" ]]; then
+  openssl genrsa -out "${CA_DIR}/root-key.pem" 4096 2>/dev/null
+  openssl req -new -x509 -sha256 -days 3650 \
+    -key "${CA_DIR}/root-key.pem" \
+    -out "${CA_DIR}/root-cert.pem" \
+    -subj "/O=k8s-labs/CN=k8s-labs Root CA" \
+    -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign"
+fi
+
+pids=()
+for i in $(seq 0 $((COUNT - 1))); do
+  c="$(jq -c ".[$i]" <<<"${CLUSTERS_JSON}")"
+  bootstrap_cluster "${c}" &
+  pids+=("$!")
 done
+
+failed=0
+for pid in "${pids[@]}"; do
+  if ! wait "${pid}"; then
+    failed=1
+  fi
+done
+if [[ "${failed}" -ne 0 ]]; then
+  echo "One or more clusters failed to bootstrap." >&2
+  exit 1
+fi
 
 # 4. N-way Istio Ambient peering when 2+ clusters exist
 if [[ "${COUNT}" -ge 2 ]]; then
