@@ -99,8 +99,10 @@ bootstrap_cluster() {
   "${REPO_ROOT}/bootstrap/ca.sh" "${name}" "${context}" "${kubeconfig}"
 
   # 3. Flux Operator + cluster-vars + FluxInstance
-  env "${helmfile_env[@]}" \
-    "${HELMFILE[@]}" -l name=flux-operator sync --skip-needs
+  if ! "${HELM[@]}" -n flux-system status flux-operator >/dev/null 2>&1; then
+    env "${helmfile_env[@]}" \
+      "${HELMFILE[@]}" -l name=flux-operator sync --skip-needs
+  fi
 
   local prom_url="http://kube-prometheus-stack-prometheus.observability:9090"
   local prom_crds="true"
