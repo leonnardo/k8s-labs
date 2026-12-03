@@ -78,6 +78,7 @@ data:
     #!/bin/sh
     set -eu
     mkdir -m 0777 -p "$VOL_DIR"
+    chmod 0777 "$VOL_DIR"
   teardown: |-
     #!/bin/sh
     set -eu
