@@ -1,6 +1,7 @@
 locals {
   cp_names     = sort(keys(var.control_planes))
   bootstrap_cp = var.control_planes[local.cp_names[0]]
+  node_count   = length(var.control_planes) + length(var.workers)
 
   # Native Talos v1.14+ multi-document strategic merge patches.
   common_patches = concat(
@@ -35,14 +36,6 @@ locals {
           [plugins."io.containerd.cri.v1.runtime"]
             device_ownership_from_security_context = true
         EOT
-      }),
-      # Label Talos nodes so Spegel schedules automatically (staying dormant on kind clusters that use Zot).
-      yamlencode({
-        apiVersion = "v1alpha1"
-        kind       = "KubeNodeConfig"
-        labels = {
-          "k8s-labs.io/spegel" = "true"
-        }
       }),
       yamlencode({
         apiVersion = "v1alpha1"
@@ -84,6 +77,17 @@ locals {
         interval   = "168h0m0s"
       }),
     ],
+    local.node_count > 1 ? [
+      # Spegel's libp2p DHT requires >= 2 nodes in the cluster to bootstrap its
+      # routing table, so only label multi-node Talos clusters for Spegel.
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "KubeNodeConfig"
+        labels = {
+          "k8s-labs.io/spegel" = "true"
+        }
+      }),
+    ] : [],
     length(var.cert_sans) > 0 ? [
       yamlencode({
         machine = {

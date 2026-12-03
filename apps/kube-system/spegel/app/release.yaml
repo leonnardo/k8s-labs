@@ -19,8 +19,9 @@ spec:
     # Prometheus Operator CRDs.
     serviceMonitor:
       enabled: false
-    # Talos nodes carry k8s-labs.io/spegel=true via infra/modules/talos-cluster;
-    # kind uses Zot's pull-through cache instead, so 0 pods schedule on kind.
+    # Multi-node Talos clusters carry k8s-labs.io/spegel=true via
+    # infra/modules/talos-cluster (Spegel's P2P DHT requires >= 2 nodes);
+    # single-node clusters and kind (which uses Zot) schedule 0 Spegel pods.
     nodeSelector:
       kubernetes.io/os: linux
       k8s-labs.io/spegel: "true"

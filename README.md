@@ -369,8 +369,9 @@ because it stamps the chart version with the digest of the chart.
   under `apps/` so there is a single source of truth.
 - `spegel` targets nodes labeled `k8s-labs.io/spegel=true` (applied
   automatically by [`infra/modules/talos-cluster`](infra/modules/talos-cluster/main.tf)
-  alongside Talos's `CRICustomizationConfig`). On `kind` clusters, zero Spegel
-  pods schedule and Zot continues serving the pull-through image cache.
+  on multi-node Talos clusters alongside Talos's `CRICustomizationConfig`, since
+  Spegel's P2P DHT requires at least two nodes). On single-node clusters and
+  `kind` (which uses Zot), zero Spegel pods schedule.
 - Istio ambient needs three things from Cilium, all set in the values file:
   `cni.exclusive: false`, `socketLB.hostNamespaceOnly: true` and iptables
   masquerading (`bpf.masquerade` left off).
