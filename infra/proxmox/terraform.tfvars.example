@@ -1,0 +1,27 @@
+# Example configuration for provisioning a peer Talos cluster (`pve-mgmt-01`)
+# on Proxmox VE (`one`, vmbr0 10.0.10.1/24) peered with `beach-mgmt-01`.
+#
+# Export API credentials before running make:
+#   export PROXMOX_VE_API_TOKEN="$(op read op://api-keys/proxmox-one/username)=$(op read op://api-keys/proxmox-one/credential)"
+
+pve_endpoint = "https://10.0.10.4:8006/"
+pve_node     = "one"
+
+talos_version       = "v1.14.7"
+registry_mirror_url = "http://10.20.0.10:5000"
+primary_ingress_ip  = "10.20.0.240"
+peer_lb_cidr        = "10.0.0.0/11"
+
+vm_cpu    = 6
+vm_memory = 8192
+vm_disk   = 30
+
+clusters = {
+  pve-mgmt-01 = {
+    profile = "peer"
+    lb_pool = "10.0.10.80/29"
+    control_planes = {
+      pve-mgmt-01 = { ip = "10.0.10.50" }
+    }
+  }
+}
