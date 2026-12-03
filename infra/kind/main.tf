@@ -119,7 +119,7 @@ resource "kind_cluster" "this" {
 
       extra_mounts {
         host_path      = each.value.data_dir
-        container_path = "/var/lib/k8s-labs"
+        container_path = "/var/lib/local-path-provisioner"
       }
 
       extra_mounts {

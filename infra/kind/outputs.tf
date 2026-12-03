@@ -12,7 +12,7 @@ output "clusters" {
       peer_lb_cidr       = var.peer_lb_cidr
       primary_ingress_ip = var.primary_ingress_ip
       ingress_domain     = "localhost"
-      storage_class      = "host"
+      storage_class      = "local-path"
       cilium_values_file = ""
       sync = {
         kind     = "OCIRepository"

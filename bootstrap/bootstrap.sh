@@ -38,7 +38,7 @@ for i in $(seq 0 $((COUNT - 1))); do
   peer_lb_cidr="$(jq -r '.peer_lb_cidr // "172.30.0.128/25"' <<<"${c}")"
   primary_ingress_ip="$(jq -r '.primary_ingress_ip' <<<"${c}")"
   ingress_domain="$(jq -r '.ingress_domain // "localhost"' <<<"${c}")"
-  storage_class="$(jq -r '.storage_class // "host"' <<<"${c}")"
+  storage_class="$(jq -r '.storage_class // "local-path"' <<<"${c}")"
   cilium_values_file="$(jq -r '.cilium_values_file // ""' <<<"${c}")"
   sync_kind="$(jq -r '.sync.kind // "OCIRepository"' <<<"${c}")"
   sync_url="$(jq -r '.sync.url' <<<"${c}")"
@@ -69,7 +69,7 @@ for i in $(seq 0 $((COUNT - 1))); do
     cilium_helm_args+=(--values "${resolved_cilium}")
     "${KUBECTL[@]}" -n kube-system create configmap cilium-provider-values \
       --from-file=values.yaml="${resolved_cilium}" \
-      --dry-run=client -o yaml | "${KUBECTL[@]}" apply -f -
+      --dry-run=client -o yaml | "${KUBECTL[@]}" apply --validate=false -f -
   fi
 
   if ! "${HELM[@]}" -n kube-system status cilium >/dev/null 2>&1; then
@@ -81,7 +81,7 @@ for i in $(seq 0 $((COUNT - 1))); do
   "${KUBECTL[@]}" wait crd/ciliumloadbalancerippools.cilium.io \
     --for=condition=Established --timeout=2m
   sed "s|LB_POOL|${lb_pool}|" "${REPO_ROOT}/bootstrap/lb-pool.yaml" \
-    | "${KUBECTL[@]}" apply -f -
+    | "${KUBECTL[@]}" apply --validate=false -f -
 
   # 2. Shared Root CA + per-cluster Istio cacerts Secret
   "${REPO_ROOT}/bootstrap/ca.sh" "${name}" "${context}" "${kubeconfig}"
@@ -90,7 +90,7 @@ for i in $(seq 0 $((COUNT - 1))); do
   "${HELM[@]}" upgrade --install flux-operator \
     oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator \
     --version "${FLUX_OPERATOR_VERSION}" \
-    --namespace flux-system --create-namespace --wait
+    --namespace flux-system --create-namespace --disable-openapi-validation --wait
 
   prom_url="http://kube-prometheus-stack-prometheus.observability:9090"
   prom_crds="true"
@@ -109,7 +109,7 @@ for i in $(seq 0 $((COUNT - 1))); do
     --from-literal=PEER_LB_CIDR="${peer_lb_cidr}" \
     --from-literal=STORAGE_CLASS="${storage_class}" \
     --from-literal=FLUX_SOURCE_KIND="${sync_kind}" \
-    --dry-run=client -o yaml | "${KUBECTL[@]}" apply -f -
+    --dry-run=client -o yaml | "${KUBECTL[@]}" apply --validate=false -f -
 
   insecure_patch=""
   if [[ "${sync_kind}" == "OCIRepository" && "${sync_insecure}" == "true" ]]; then
@@ -124,7 +124,7 @@ PATCH
 )
   fi
 
-  cat <<EOF | "${KUBECTL[@]}" apply -f -
+  cat <<EOF | "${KUBECTL[@]}" apply --validate=false -f -
 apiVersion: fluxcd.controlplane.io/v1
 kind: FluxInstance
 metadata:

@@ -35,9 +35,9 @@ variable "talos_iso_volume" {
 }
 
 variable "vm_cpu" {
-  description = "vCPUs per Talos VM."
+  description = "vCPUs per Talos VM (4 recommended for primary cluster running Istio + observability)."
   type        = number
-  default     = 2
+  default     = 4
 }
 
 variable "vm_memory" {

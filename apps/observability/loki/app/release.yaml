@@ -50,7 +50,7 @@ spec:
     singleBinary:
       replicas: 1
       persistence:
-        storageClass: ${STORAGE_CLASS:=host}
+        storageClass: ${STORAGE_CLASS:=local-path}
         size: 10Gi
     # The chart defaults these to three replicas each, for the scalable mode.
     read:

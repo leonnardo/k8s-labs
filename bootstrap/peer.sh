@@ -40,7 +40,7 @@ for i in $(seq 0 $((COUNT - 1))); do
 
   kctl "${ctx}" "${kc}" -n istio-system wait sa/istio-reader-service-account --for=create --timeout=2m >/dev/null 2>&1 || true
 
-  cat <<'EOF' | kctl "${ctx}" "${kc}" apply -f -
+  cat <<'EOF' | kctl "${ctx}" "${kc}" apply --validate=false -f -
 apiVersion: v1
 kind: Secret
 metadata:
@@ -105,6 +105,6 @@ EOF
       | kctl "${dst_ctx}" "${dst_kc}" annotate --local -f - \
           networking.istio.io/cluster="${src}" \
           -o yaml \
-      | kctl "${dst_ctx}" "${dst_kc}" apply -f -
+      | kctl "${dst_ctx}" "${dst_kc}" apply --validate=false -f -
   done
 done

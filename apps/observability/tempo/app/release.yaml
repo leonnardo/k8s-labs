@@ -29,5 +29,5 @@ spec:
       reportingEnabled: false
     persistence:
       enabled: true
-      storageClassName: ${STORAGE_CLASS:=host}
+      storageClassName: ${STORAGE_CLASS:=local-path}
       size: 10Gi

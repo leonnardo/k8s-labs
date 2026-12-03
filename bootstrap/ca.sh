@@ -52,7 +52,7 @@ EOF
 fi
 
 "${KUBECTL[@]}" create namespace istio-system --dry-run=client -o yaml \
-  | "${KUBECTL[@]}" apply -f -
+  | "${KUBECTL[@]}" apply --validate=false -f -
 
 "${KUBECTL[@]}" -n istio-system create secret generic cacerts \
   --from-file=ca-cert.pem="${CLUSTER_DIR}/ca-cert.pem" \
@@ -60,4 +60,4 @@ fi
   --from-file=root-cert.pem="${CA_DIR}/root-cert.pem" \
   --from-file=cert-chain.pem="${CLUSTER_DIR}/cert-chain.pem" \
   --dry-run=client -o yaml \
-  | "${KUBECTL[@]}" apply -f -
+  | "${KUBECTL[@]}" apply --validate=false -f -

@@ -52,7 +52,7 @@ spec:
         storageSpec:
           volumeClaimTemplate:
             spec:
-              storageClassName: ${STORAGE_CLASS:=host}
+              storageClassName: ${STORAGE_CLASS:=local-path}
               accessModes:
                 - ReadWriteOnce
               resources:
