@@ -72,6 +72,20 @@ bootstrap_cluster() {
 
   echo "[${name}] Bootstrapping (profile=${profile}, lb_pool=${lb_pool}, sync=${sync_kind})"
 
+  # Talos Stage 0 returns as soon as etcd bootstrap RPC succeeds; wait for kube-apiserver.
+  local api_ready=false
+  for _ in {1..60}; do
+    if "${KUBECTL[@]}" get --raw=/readyz >/dev/null 2>&1; then
+      api_ready=true
+      break
+    fi
+    sleep 2
+  done
+  if [[ "${api_ready}" != "true" ]]; then
+    echo "[${name}] Timed out waiting for Kubernetes API" >&2
+    return 1
+  fi
+
   local prom_url="http://kube-prometheus-stack-prometheus.observability:9090"
   local prom_crds="true"
   if [[ "${profile}" == "peer" ]]; then
