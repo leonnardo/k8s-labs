@@ -18,7 +18,8 @@ terraform {
 }
 
 provider "incus" {
-  default_remote = var.incus_remote_address != "" ? "target" : null
+  default_remote            = var.incus_remote_address != "" ? "target" : null
+  accept_remote_certificate = true
 
   dynamic "remote" {
     for_each = var.incus_remote_address != "" ? [1] : []

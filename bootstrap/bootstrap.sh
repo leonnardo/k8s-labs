@@ -43,6 +43,9 @@ for i in $(seq 0 $((COUNT - 1))); do
   sync_kind="$(jq -r '.sync.kind // "OCIRepository"' <<<"${c}")"
   sync_url="$(jq -r '.sync.url' <<<"${c}")"
   sync_ref="$(jq -r '.sync.ref // "latest"' <<<"${c}")"
+  if [[ "${sync_kind}" == "GitRepository" && "${sync_ref}" != refs/* ]]; then
+    sync_ref="refs/heads/${sync_ref}"
+  fi
   sync_insecure="$(jq -r '.sync.insecure // false' <<<"${c}")"
 
   KUBECTL=(kubectl)

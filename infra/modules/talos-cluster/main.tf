@@ -17,13 +17,6 @@ locals {
           }
         }
       }),
-      yamlencode({
-        apiVersion = "v1alpha1"
-        kind       = "KubeletConfig"
-        extraArgs = {
-          rotate-server-certificates = "true"
-        }
-      }),
     ],
     length(var.cert_sans) > 0 ? [
       yamlencode({

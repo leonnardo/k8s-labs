@@ -112,9 +112,9 @@ variable "sync_url" {
 }
 
 variable "sync_ref" {
-  description = "Git branch/tag or OCI tag Flux tracks."
+  description = "Git ref (e.g. refs/heads/main) or OCI tag Flux tracks."
   type        = string
-  default     = "main"
+  default     = "refs/heads/main"
 }
 
 variable "sync_insecure" {

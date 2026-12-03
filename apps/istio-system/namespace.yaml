@@ -4,3 +4,4 @@ metadata:
   name: istio-system
   labels:
     topology.istio.io/network: ${NETWORK_NAME}
+    pod-security.kubernetes.io/enforce: privileged
