@@ -130,6 +130,20 @@ bootstrap_cluster() {
       CILIUM_PROVIDER_VALUES_FILE="${resolved_cilium}" \
       "${HELMFILE[@]}" -l name=cilium sync
   fi
+
+  # With wait: false on Cilium, kubelet may not have registered the Node yet.
+  local node_registered=false
+  for _ in {1..60}; do
+    if "${KUBECTL[@]}" get nodes -o name 2>/dev/null | grep -q .; then
+      node_registered=true
+      break
+    fi
+    sleep 1
+  done
+  if [[ "${node_registered}" != "true" ]]; then
+    echo "[${name}] Timed out waiting for Node registration" >&2
+    return 1
+  fi
   "${KUBECTL[@]}" wait node --all --for=condition=Ready --timeout=3m
 
   # Sub-lane 2A: Wait for Cilium LB pool CRD and apply pool in parallel with Flux Operator.
