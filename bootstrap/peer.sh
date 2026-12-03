@@ -37,10 +37,8 @@ kctl() {
   kubectl "${args[@]}" "$@"
 }
 
-# Ensure every cluster has a token Secret for istio-reader-service-account.
-for ((i = 0; i < COUNT; i++)); do
-  ctx="$(jq -r --argjson i "${i}" '.[$i].context // ""' <<<"${CLUSTERS_JSON}")"
-  kc="$(jq -r --argjson i "${i}" '.[$i].kubeconfig // ""' <<<"${CLUSTERS_JSON}")"
+ensure_reader_token() {
+  local ctx="$1" kc="$2"
 
   kctl "${ctx}" "${kc}" -n istio-system wait sa/istio-reader-service-account --for=create --timeout=2m >/dev/null 2>&1 || true
 
@@ -56,15 +54,38 @@ type: kubernetes.io/service-account-token
 EOF
 
   for _ in {1..30}; do
+    local token
     token="$(kctl "${ctx}" "${kc}" -n istio-system get secret istio-reader-token -o jsonpath='{.data.token}' 2>/dev/null || true)"
     if [[ -n "${token}" ]]; then
-      break
+      return 0
     fi
     sleep 1
   done
+  echo "Timed out waiting for istio-reader-token in context '${ctx}'" >&2
+  return 1
+}
+
+# Ensure every cluster has a token Secret for istio-reader-service-account in parallel.
+token_pids=()
+for ((i = 0; i < COUNT; i++)); do
+  ctx="$(jq -r --argjson i "${i}" '.[$i].context // ""' <<<"${CLUSTERS_JSON}")"
+  kc="$(jq -r --argjson i "${i}" '.[$i].kubeconfig // ""' <<<"${CLUSTERS_JSON}")"
+  ensure_reader_token "${ctx}" "${kc}" &
+  token_pids+=("$!")
 done
 
-# Exchange remote kubeconfig secrets between every pair of distinct clusters.
+failed=0
+for pid in "${token_pids[@]}"; do
+  if ! wait "${pid}"; then
+    failed=1
+  fi
+done
+if [[ "${failed}" -ne 0 ]]; then
+  exit 1
+fi
+
+# Exchange remote kubeconfig secrets between every pair of distinct clusters in parallel.
+peer_pids=()
 for ((i = 0; i < COUNT; i++)); do
   src="$(jq -r --argjson i "${i}" '.[$i].name' <<<"${CLUSTERS_JSON}")"
   src_ctx="$(jq -r --argjson i "${i}" '.[$i].context // ""' <<<"${CLUSTERS_JSON}")"
@@ -103,16 +124,28 @@ EOF
     dst_ctx="$(jq -r --argjson j "${j}" '.[$j].context // ""' <<<"${CLUSTERS_JSON}")"
     dst_kc="$(jq -r --argjson j "${j}" '.[$j].kubeconfig // ""' <<<"${CLUSTERS_JSON}")"
 
-    echo "Peering ${dst} -> ${src} (${server})"
-    kctl "${dst_ctx}" "${dst_kc}" -n istio-system create secret generic "istio-remote-secret-${src}" \
-      --from-literal="${src}=${kubeconfig}" \
-      --dry-run=client -o yaml \
-      | kctl "${dst_ctx}" "${dst_kc}" label --local -f - \
-          istio/multiCluster=true \
-          -o yaml \
-      | kctl "${dst_ctx}" "${dst_kc}" annotate --local -f - \
-          networking.istio.io/cluster="${src}" \
-          -o yaml \
-      | kctl "${dst_ctx}" "${dst_kc}" apply --validate=false -f -
+    (
+      echo "Peering ${dst} -> ${src} (${server})"
+      kctl "${dst_ctx}" "${dst_kc}" -n istio-system create secret generic "istio-remote-secret-${src}" \
+        --from-literal="${src}=${kubeconfig}" \
+        --dry-run=client -o yaml \
+        | kctl "${dst_ctx}" "${dst_kc}" label --local -f - \
+            istio/multiCluster=true \
+            -o yaml \
+        | kctl "${dst_ctx}" "${dst_kc}" annotate --local -f - \
+            networking.istio.io/cluster="${src}" \
+            -o yaml \
+        | kctl "${dst_ctx}" "${dst_kc}" apply --validate=false -f -
+    ) &
+    peer_pids+=("$!")
   done
 done
+
+for pid in "${peer_pids[@]}"; do
+  if ! wait "${pid}"; then
+    failed=1
+  fi
+done
+if [[ "${failed}" -ne 0 ]]; then
+  exit 1
+fi

@@ -297,7 +297,7 @@ cluster-wide ones such as the Gateway API CRDs are under `kube-system`.
 | `ingress` | `istio-ingress/ingress` | The `ingress` Gateway | `istio` |
 | `cert-manager` | `cert-manager/cert-manager` | The `cert-manager` chart | |
 | `metrics-server` | `kube-system/metrics-server` | The `metrics-server` chart, for `kubectl top` | |
-| `kube-prometheus-stack` | `observability/kube-prometheus-stack` | The chart, the Prometheus volume and the three `HTTPRoute`s | `cert-manager`, `ingress` |
+| `kube-prometheus-stack` | `observability/kube-prometheus-stack` | The chart, the Prometheus volume and the three `HTTPRoute`s | `cert-manager`, `gateway-api`, `local-path-provisioner` |
 | `istio-monitoring` | `istio-system/istio`, directory `monitors/` | Monitors for istiod, ztunnel, the Gateways and the waypoints | `istio`, `kube-prometheus-stack` |
 | `flagger` | `flagger-system/flagger` | The `flagger` chart | `gateway-api`, `kube-prometheus-stack` |
 | `flagger-metrics` | `flagger-system/flagger`, directory `metrics/` | The `MetricTemplate`s a canary analysis can use | `flagger` |
@@ -305,8 +305,8 @@ cluster-wide ones such as the Gateway API CRDs are under `kube-system`.
 | `podinfo-waypoint` | `podinfo/waypoint` | The waypoint of the `podinfo` namespace | `istio` |
 | `podinfo-policies` | `podinfo/policies` | The `NetworkPolicy`s and `AuthorizationPolicy`s of the namespace | `istio` |
 | `podinfo` | `podinfo/podinfo` | The demo Deployment and its `Canary` | `ingress`, `podinfo-waypoint`, `podinfo-policies`, `flagger-metrics`, `loadtester` |
-| `loki` | `observability/loki` | The `loki` chart as a single instance, its volume and its Grafana datasource | `kube-prometheus-stack` |
-| `tempo` | `observability/tempo` | The `tempo` chart, its volume and its Grafana datasource | `kube-prometheus-stack` |
+| `loki` | `observability/loki` | The `loki` chart as a single instance, its volume and its Grafana datasource | `local-path-provisioner` |
+| `tempo` | `observability/tempo` | The `tempo` chart, its volume and its Grafana datasource | `local-path-provisioner` |
 | `opentelemetry-operator` | `observability/opentelemetry-operator` | The `opentelemetry-operator` chart | `cert-manager` |
 | `otel-agent` | `observability/opentelemetry-operator`, directory `collector/` | A collector on every node: container logs to Loki, OTLP traces to Tempo | `opentelemetry-operator`, `loki`, `tempo` |
 

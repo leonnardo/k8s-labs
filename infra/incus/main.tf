@@ -26,8 +26,9 @@ locals {
 resource "incus_instance" "vm" {
   for_each = local.all_vms
 
-  name = each.key
-  type = "virtual-machine"
+  name  = each.key
+  type  = "virtual-machine"
+  image = var.talos_vm_image != "" ? var.talos_vm_image : null
 
   config = {
     "limits.cpu"          = tostring(var.vm_cpu)
@@ -39,6 +40,8 @@ resource "incus_instance" "vm" {
   # Boot priority 10 on the root disk + 5 on the ISO ensures the VM boots the
   # Talos ISO while the root disk is empty, then boots from the installed disk
   # automatically after Talos writes itself to /dev/sda and reboots.
+  # When talos_vm_image is set, the root disk already contains Talos and the
+  # ISO device is omitted.
   device {
     name = "root"
     type = "disk"
@@ -50,13 +53,16 @@ resource "incus_instance" "vm" {
     }
   }
 
-  device {
-    name = "talos-iso"
-    type = "disk"
-    properties = {
-      pool            = var.incus_storage_pool
-      source          = var.talos_iso_volume
-      "boot.priority" = "5"
+  dynamic "device" {
+    for_each = var.talos_vm_image == "" ? [1] : []
+    content {
+      name = "talos-iso"
+      type = "disk"
+      properties = {
+        pool            = var.incus_storage_pool
+        source          = var.talos_iso_volume
+        "boot.priority" = "5"
+      }
     }
   }
 
@@ -81,6 +87,8 @@ module "talos_cluster" {
   talos_version              = var.talos_version
   installer_image            = local.installer_image
   install_disk               = "/dev/sda"
+  install_enabled            = var.talos_vm_image == ""
+  registry_mirror_url        = var.registry_mirror_url
   cert_sans                  = each.value.cert_sans
   kubeconfig_path            = abspath("${path.module}/kubeconfig-${each.key}.yaml")
   kubeconfig_server_override = each.value.kubeconfig_server_override

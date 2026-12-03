@@ -1,7 +1,12 @@
 # Example configuration for provisioning 2 single-node peered Talos clusters
 # (`beach-mgmt-01` primary + `beach-mgmt-02` peer) on Incus (`incusbr0` 10.20.0.1/24).
 #
-# First import the Talos metal-amd64.iso once into Incus:
+# Recommended fast path (runs once on the Incus host, survives `make down`):
+#   SSH_HOST=beach ./scripts/incus-prep.sh
+# This creates a persistent Zot pull-through cache (`k8s-labs-registry` at
+# 10.20.0.10:5000) and imports a pre-baked Talos VM disk image (`talos-v1-14-7-vm`).
+#
+# Fallback ISO path (if not using `talos_vm_image`):
 #   curl -fsSL -o /tmp/talos.iso \
 #     https://github.com/siderolabs/talos/releases/download/v1.14.7/metal-amd64.iso
 #   incus storage volume import default /tmp/talos.iso talos-v1-14-7 --type=iso
@@ -10,8 +15,10 @@ incus_network      = "incusbr0"
 incus_storage_pool = "default"
 talos_version      = "v1.14.7"
 talos_iso_volume   = "talos-v1-14-7"
+# talos_vm_image      = "talos-v1-14-7-vm"
+# registry_mirror_url = "http://10.20.0.10:5000"
 
-vm_cpu    = 4
+vm_cpu    = 6
 vm_memory = "8GiB"
 vm_disk   = "30GiB"
 

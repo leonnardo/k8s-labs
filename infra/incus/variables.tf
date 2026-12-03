@@ -34,10 +34,22 @@ variable "talos_iso_volume" {
   default     = "talos-v1-14-7"
 }
 
+variable "talos_vm_image" {
+  description = "Optional pre-imported Incus VM image alias/fingerprint containing a pre-installed Talos disk image (skips ISO boot, installer pull, and reboot)."
+  type        = string
+  default     = ""
+}
+
+variable "registry_mirror_url" {
+  description = "Optional pull-through OCI mirror URL on the Incus/LAN network (e.g. http://10.20.0.10:5000)."
+  type        = string
+  default     = ""
+}
+
 variable "vm_cpu" {
-  description = "vCPUs per Talos VM (4 recommended for primary cluster running Istio + observability)."
+  description = "vCPUs per Talos VM (6 recommended for primary cluster running Istio + observability)."
   type        = number
-  default     = 4
+  default     = 6
 }
 
 variable "vm_memory" {

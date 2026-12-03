@@ -8,8 +8,8 @@ spec:
   dependsOn:
     # Certificate for the operator's admission webhook.
     - name: cert-manager
-    # The HTTPRoutes attach to the ingress Gateway.
-    - name: ingress
+    # HTTPRoute CRD only; routes attach asynchronously once ingress is up.
+    - name: gateway-api
     # Dynamic local StorageClass for VM/Talos clusters.
     - name: local-path-provisioner
   interval: 1h

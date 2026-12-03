@@ -7,7 +7,7 @@ metadata:
 spec:
   interval: 1h
   dependsOn:
-    - name: istiod
+    - name: istio-base
   chart:
     kind: OCIRepository
     spec:

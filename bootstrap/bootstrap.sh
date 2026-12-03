@@ -72,7 +72,34 @@ bootstrap_cluster() {
 
   echo "[${name}] Bootstrapping (profile=${profile}, lb_pool=${lb_pool}, sync=${sync_kind})"
 
-  # 1. Cilium + provider overrides + LB IP pool
+  local prom_url="http://kube-prometheus-stack-prometheus.observability:9090"
+  local prom_crds="true"
+  if [[ "${profile}" == "peer" ]]; then
+    prom_url="http://${primary_ingress_ip}:9090"
+    prom_crds="false"
+  fi
+
+  # Sub-lane 1A: Mint Istio cacerts + create flux-system/cluster-vars in parallel with Cilium.
+  # Both only require the Kubernetes API server.
+  (
+    "${REPO_ROOT}/bootstrap/ca.sh" "${name}" "${context}" "${kubeconfig}"
+    "${KUBECTL[@]}" create namespace flux-system --dry-run=client -o yaml \
+      | "${KUBECTL[@]}" apply --validate=false -f -
+    "${KUBECTL[@]}" -n flux-system create configmap cluster-vars \
+      --from-literal=CLUSTER_NAME="${name}" \
+      --from-literal=NETWORK_NAME="${network_name}" \
+      --from-literal=PRIMARY_INGRESS_IP="${primary_ingress_ip}" \
+      --from-literal=PROMETHEUS_URL="${prom_url}" \
+      --from-literal=ENABLE_PROMETHEUS_CRDS="${prom_crds}" \
+      --from-literal=INGRESS_DOMAIN="${ingress_domain}" \
+      --from-literal=PEER_LB_CIDR="${peer_lb_cidr}" \
+      --from-literal=STORAGE_CLASS="${storage_class}" \
+      --from-literal=FLUX_SOURCE_KIND="${sync_kind}" \
+      --dry-run=client -o yaml | "${KUBECTL[@]}" apply --validate=false -f -
+  ) &
+  local prep_pid="$!"
+
+  # Sub-lane 1B: Cilium + provider overrides (non-blocking Helmfile wait) + Node Ready.
   local resolved_cilium=""
   if [[ -n "${cilium_values_file}" ]]; then
     resolved_cilium="${cilium_values_file}"
@@ -90,38 +117,24 @@ bootstrap_cluster() {
       "${HELMFILE[@]}" -l name=cilium sync
   fi
   "${KUBECTL[@]}" wait node --all --for=condition=Ready --timeout=3m
-  "${KUBECTL[@]}" wait crd/ciliumloadbalancerippools.cilium.io \
-    --for=condition=Established --timeout=2m
-  sed "s|LB_POOL|${lb_pool}|" "${REPO_ROOT}/bootstrap/lb-pool.yaml" \
-    | "${KUBECTL[@]}" apply --validate=false -f -
 
-  # 2. Shared Root CA + per-cluster Istio cacerts Secret
-  "${REPO_ROOT}/bootstrap/ca.sh" "${name}" "${context}" "${kubeconfig}"
+  # Sub-lane 2A: Wait for Cilium LB pool CRD and apply pool in parallel with Flux Operator.
+  (
+    "${KUBECTL[@]}" wait crd/ciliumloadbalancerippools.cilium.io \
+      --for=condition=Established --timeout=2m
+    sed "s|LB_POOL|${lb_pool}|" "${REPO_ROOT}/bootstrap/lb-pool.yaml" \
+      | "${KUBECTL[@]}" apply --validate=false -f -
+  ) &
+  local lb_pid="$!"
 
-  # 3. Flux Operator + cluster-vars + FluxInstance
+  # Sub-lane 2B: Ensure prep succeeded, then install Flux Operator.
+  wait "${prep_pid}"
   if ! "${HELM[@]}" -n flux-system status flux-operator >/dev/null 2>&1; then
     env "${helmfile_env[@]}" \
       "${HELMFILE[@]}" -l name=flux-operator sync --skip-needs
   fi
 
-  local prom_url="http://kube-prometheus-stack-prometheus.observability:9090"
-  local prom_crds="true"
-  if [[ "${profile}" == "peer" ]]; then
-    prom_url="http://${primary_ingress_ip}:9090"
-    prom_crds="false"
-  fi
-
-  "${KUBECTL[@]}" -n flux-system create configmap cluster-vars \
-    --from-literal=CLUSTER_NAME="${name}" \
-    --from-literal=NETWORK_NAME="${network_name}" \
-    --from-literal=PRIMARY_INGRESS_IP="${primary_ingress_ip}" \
-    --from-literal=PROMETHEUS_URL="${prom_url}" \
-    --from-literal=ENABLE_PROMETHEUS_CRDS="${prom_crds}" \
-    --from-literal=INGRESS_DOMAIN="${ingress_domain}" \
-    --from-literal=PEER_LB_CIDR="${peer_lb_cidr}" \
-    --from-literal=STORAGE_CLASS="${storage_class}" \
-    --from-literal=FLUX_SOURCE_KIND="${sync_kind}" \
-    --dry-run=client -o yaml | "${KUBECTL[@]}" apply --validate=false -f -
+  wait "${lb_pid}"
 
   local insecure_patch=""
   if [[ "${sync_kind}" == "OCIRepository" && "${sync_insecure}" == "true" ]]; then
@@ -185,7 +198,7 @@ ${insecure_patch}
                     value: WaitForTermination
                   - op: add
                     path: /spec/retryInterval
-                    value: 1m
+                    value: 15s
                   - op: add
                     path: /spec/patches/0
                     value:
@@ -211,6 +224,16 @@ ${insecure_patch}
                               retries: 2
       - target:
           kind: Deployment
+          name: source-controller
+        patch: |
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --concurrent=10
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --requeue-dependency=5s
+      - target:
+          kind: Deployment
           name: kustomize-controller
         patch: |
           - op: replace
@@ -219,6 +242,15 @@ ${insecure_patch}
               name: temp
               emptyDir:
                 medium: Memory
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --concurrent=16
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --concurrent-ssa=8
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --requeue-dependency=5s
       - target:
           kind: Deployment
           name: helm-controller
@@ -232,6 +264,12 @@ ${insecure_patch}
           - op: add
             path: /spec/template/spec/containers/0/args/-
             value: --oom-watch-interval=500ms
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --concurrent=12
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --requeue-dependency=5s
 EOF
 
   "${KUBECTL[@]}" -n flux-system wait fluxinstance/flux --for=condition=Ready --timeout=5m

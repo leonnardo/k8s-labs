@@ -1,6 +1,6 @@
 # Log storage. Queried through Grafana; the collector writes to it over OTLP.
-# Depends on kube-prometheus-stack for the `host` StorageClass and for Grafana,
-# which loads the datasource.
+# Uses the dynamic local-path StorageClass; Grafana's sidecar picks up the
+# grafana-datasource-loki ConfigMap regardless of creation order.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -8,7 +8,7 @@ metadata:
   namespace: flux-system
 spec:
   dependsOn:
-    - name: kube-prometheus-stack
+    - name: local-path-provisioner
   interval: 1h
   timeout: 10m
   sourceRef:

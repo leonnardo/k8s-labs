@@ -5,7 +5,7 @@ locals {
 
   # Native Talos v1.14+ multi-document strategic merge patches.
   common_patches = concat(
-    [
+    var.install_enabled ? [
       yamlencode({
         apiVersion = "v1alpha1"
         kind       = "UnattendedInstallConfig"
@@ -18,6 +18,8 @@ locals {
           }
         }
       }),
+    ] : [],
+    [
       # Talos v1.14 defaults to sandboxed PID/mount namespaces (workloadIsolation: true),
       # which breaks node-exporter and otel-agent host mounts.
       yamlencode({
@@ -45,7 +47,7 @@ locals {
             maxContainerRestartPeriod = "60s"
           }
           imageMaximumGCAge               = "168h"
-          maxParallelImagePulls           = 3
+          maxParallelImagePulls           = 8
           serializeImagePulls             = false
           shutdownGracePeriod             = "90s"
           shutdownGracePeriodCriticalPods = "60s"
@@ -87,6 +89,20 @@ locals {
           "k8s-labs.io/spegel" = "true"
         }
       }),
+    ] : [],
+    var.registry_mirror_url != "" ? [
+      for registry in var.registry_mirror_registries : yamlencode({
+        apiVersion   = "v1alpha1"
+        kind         = "RegistryMirrorConfig"
+        name         = registry
+        skipFallback = false
+        endpoints = [
+          {
+            url          = var.registry_mirror_url
+            overridePath = false
+          },
+        ]
+      })
     ] : [],
     length(var.cert_sans) > 0 ? [
       yamlencode({

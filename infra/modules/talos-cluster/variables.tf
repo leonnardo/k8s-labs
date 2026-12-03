@@ -59,3 +59,21 @@ variable "kubeconfig_server_override" {
   type        = string
   default     = ""
 }
+
+variable "install_enabled" {
+  description = "Emit UnattendedInstallConfig to install Talos onto install_disk (set false when booting a pre-baked disk image)."
+  type        = bool
+  default     = true
+}
+
+variable "registry_mirror_url" {
+  description = "Optional pull-through OCI mirror URL (e.g. http://10.20.0.10:5000) configured via RegistryMirrorConfig."
+  type        = string
+  default     = ""
+}
+
+variable "registry_mirror_registries" {
+  description = "Upstream registries routed through registry_mirror_url when set."
+  type        = list(string)
+  default     = ["docker.io", "ghcr.io", "quay.io", "registry.k8s.io"]
+}
