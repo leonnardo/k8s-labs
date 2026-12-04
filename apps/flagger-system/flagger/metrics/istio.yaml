@@ -1,6 +1,9 @@
 # For Gateways implemented by Istio. The metrics come from the Gateway's
 # Envoy (reporter="source"), so they only cover traffic that enters through
 # it. `target` is the Deployment under analysis, which runs the new version.
+# Both queries are scoped by `source_cluster="${CLUSTER_NAME}"` so primary and
+# peer canaries never cross-contaminate each other when querying the unified
+# primary Prometheus at `${PROMETHEUS_URL}`.
 #
 # Share of requests answered with a 5xx, in percent.
 apiVersion: flagger.app/v1beta1
@@ -11,12 +14,13 @@ metadata:
 spec:
   provider:
     type: prometheus
-    address: http://kube-prometheus-stack-prometheus.observability:9090
+    address: ${PROMETHEUS_URL}
   query: |
     100 - sum(
       rate(
         istio_requests_total{
           reporter="source",
+          source_cluster="${CLUSTER_NAME}",
           destination_workload_namespace="{{ namespace }}",
           destination_workload="{{ target }}",
           response_code!~"5.*"
@@ -28,6 +32,7 @@ spec:
       rate(
         istio_requests_total{
           reporter="source",
+          source_cluster="${CLUSTER_NAME}",
           destination_workload_namespace="{{ namespace }}",
           destination_workload="{{ target }}"
         }[{{ interval }}]
@@ -35,7 +40,8 @@ spec:
     )
     * 100
 ---
-# 99th percentile of the request duration, in seconds.
+# 99th percentile of the request duration, in seconds. Scoped by
+# `source_cluster="${CLUSTER_NAME}"` for multi-cluster isolation.
 apiVersion: flagger.app/v1beta1
 kind: MetricTemplate
 metadata:
@@ -44,13 +50,14 @@ metadata:
 spec:
   provider:
     type: prometheus
-    address: http://kube-prometheus-stack-prometheus.observability:9090
+    address: ${PROMETHEUS_URL}
   query: |
     histogram_quantile(0.99,
       sum(
         rate(
           istio_request_duration_milliseconds_bucket{
             reporter="source",
+            source_cluster="${CLUSTER_NAME}",
             destination_workload_namespace="{{ namespace }}",
             destination_workload="{{ target }}"
           }[{{ interval }}]

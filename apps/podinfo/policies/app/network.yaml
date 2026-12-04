@@ -73,7 +73,7 @@ spec:
         - port: 4317
 ---
 # The waypoint is an Envoy like the ingress Gateway: istiod configures it and
-# Prometheus scrapes it.
+# Prometheus (or otel-agent-collector on peer clusters) scrapes it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -94,6 +94,12 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: prometheus
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: otel-agent-collector
       ports:
         - port: 15020
   egress:

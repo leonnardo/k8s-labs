@@ -1,0 +1,24 @@
+# ResourceSet-driven tenant vClusters managed by the Flux Operator.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: vcluster-tenants
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cilium
+    - name: istio
+    - name: ingress
+  interval: 1h
+  timeout: 15m
+  prune: true
+  wait: true
+  sourceRef:
+    kind: ${FLUX_SOURCE_KIND:=OCIRepository}
+    name: flux-system
+  path: ./apps/vclusters/tenants/app
+  patches: []
+  postBuild:
+    substituteFrom:
+      - kind: ConfigMap
+        name: cluster-vars
