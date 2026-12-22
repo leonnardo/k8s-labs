@@ -33,5 +33,12 @@
       groupName: "mise",
       minimumReleaseAge: "3 days",
     },
+    {
+      description: "Automerge patch and minor mise toolchain updates",
+      matchManagers: ["mise"],
+      matchUpdateTypes: ["patch", "minor"],
+      automerge: true,
+      automergeType: "pr",
+    },
   ],
 }
