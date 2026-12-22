@@ -134,7 +134,7 @@ bootstrap_cluster() {
   # With wait: false on Cilium, kubelet may not have registered the Node yet.
   local node_registered=false
   for _ in {1..60}; do
-    if "${KUBECTL[@]}" get nodes -o name 2>/dev/null | grep -q .; then
+    if [[ -n "$("${KUBECTL[@]}" get nodes -o name 2>/dev/null || true)" ]]; then
       node_registered=true
       break
     fi
